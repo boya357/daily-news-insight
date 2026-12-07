@@ -370,13 +370,13 @@ class PortfolioDashboardProGenerator:
         name = stock.get('name', '')
         code = stock.get('code', '')
         icon = stock.get('icon', '📈')
-        cost = stock.get('cost_price', 0)
-        current = stock.get('current_price', 0)
+        cost = stock.get('cost_price') or 0
+        current = stock.get('current_price') or 0
         profit_pct = (current - cost) / cost * 100
-        today_change = stock.get('today_change', 0) * 100
-        stop_loss = stock.get('stop_loss_price', 0)
-        distance_sl = stock.get('distance_to_stop_loss', 0) * 100
-        safety_margin = stock.get('safety_margin', 0) * 100
+        today_change = (stock.get('today_change') or 0) * 100
+        stop_loss = stock.get('stop_loss_price') or 0
+        distance_sl = (stock.get('distance_to_stop_loss') or 0) * 100
+        safety_margin = (stock.get('safety_margin') or 0) * 100
         risk_level = stock.get('risk_level', '')
         risk_progress = stock.get('risk_progress', 0)
         main_fund = stock.get('main_fund', '')
@@ -1128,7 +1128,7 @@ class PortfolioDashboardProGenerator:
         for stock in self.stocks:
             name = stock.get('name', '')
             code = stock.get('code', '')
-            today_change = stock.get('today_change', 0) * 100
+            today_change = (stock.get('today_change') or 0) * 100
             main_fund = stock.get('main_fund', '')
             today_color = '#10b981' if today_change >= 0 else '#ef4444'
             today_sign = '+' if today_change >= 0 else ''
