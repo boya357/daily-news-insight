@@ -32,7 +32,7 @@ focus_point = (
     '贵金属、PCB与可控核聚变轮动走强；CPO、存储、半导体等早盘冲高后分化，中际旭创、新易盛、天孚通信仍收红但涨幅显著收窄。'
     '光伏设备受协鑫集成连续第二日一字跌停拖累，煤炭、电力、银行、公路等红利方向休整，影视院线、汽车整车、房地产等走弱。'
     '持仓7只标的午间3涨4跌：风华高科+1.26%、铜冠铜箔+0.28%，英维克-0.17%、*ST建艺-0.15%、长电科技-0.25%、'
-    '华海诚科-1.13%、雅克科技-1.14%，整体波动小于昨日。央行今日开展2625亿元隔夜逆回购，扣除535亿元到期后单日净投放2090亿元，'
+    '华海诚科-1.13%、雅克科技-1.14%，整体波动小于昨日。央行今日开展2625亿元7天期逆回购，扣除535亿元到期后单日净投放2090亿元，'
     '流动性投放偏积极，但市场增量资金信号仍不足。午后重点看算力硬件能否止跌回流、机器人与网络安全的涨停梯队能否维持，'
     '以及指数在缩量状态下能否收复早盘部分失地。'
 )
@@ -313,14 +313,21 @@ assert size > 20 * 1024, f'report too small: {size}'
 
 list_gen = ListPageGenerator('intraday')
 list_file = os.path.join(WORK_DIR, 'docs/intraday/index.html')
-success = list_gen.insert_report(
-    list_filepath=list_file,
-    title=f'{report_date} 盘中快报',
-    date='2026-12-17',
-    url=f'{report_date}_盘中快报.html',
-    excerpt='A股周四高开冲高回落：沪指-0.12%、深成指+0.16%、创业板指+0.20%、科创50-0.44%，半日成交约8954亿元；机器人/减速器、网络安全/后量子密码、消费电子/端侧AI接棒走强，CPO与存储高开分化，光伏受协鑫集成连续跌停拖累；持仓风华高科+1.26%相对强势。'
-)
-print(f'list_page inserted: {success}')
+with open(list_file, 'r', encoding='utf-8') as f:
+    list_html = f.read()
+already_listed = f'href="{report_date}_盘中快报.html"' in list_html
+if already_listed:
+    print('list page already contains today\'s card; skip duplicate insertion')
+    success = True
+else:
+    success = list_gen.insert_report(
+        list_filepath=list_file,
+        title=f'{report_date} 盘中快报',
+        date='2026-12-17',
+        url=f'{report_date}_盘中快报.html',
+        excerpt='A股周四高开冲高回落：沪指-0.12%、深成指+0.16%、创业板指+0.20%、科创50-0.44%，半日成交约8954亿元；机器人/减速器、网络安全/后量子密码、消费电子/端侧AI接棒走强，CPO与存储高开分化，光伏受协鑫集成连续跌停拖累；持仓风华高科+1.26%相对强势。'
+    )
+print(f'list_page ready: {success}')
 assert success, 'list page update failed'
 
 latest_path = os.path.join(WORK_DIR, 'docs/intraday/latest.html')
