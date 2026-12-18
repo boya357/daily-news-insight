@@ -284,9 +284,15 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
         super().add_topic_dynamics()
 
         def transform(content: str) -> str:
+            # recent_catalyst 只有结论，没有逐条原文 URL/发布时间；严格隐藏而非伪装成可追溯新闻。
+            content, removed = re.subn(
+                r'<div class="text-xs text-white/50"><span class="text-yellow-400">📅 近期催化：</span>.*?</div>',
+                '', content, flags=re.S,
+            )
             note = (
                 '<div class="mb-3 text-xs text-white/45">说明：以下为既有题材库的研究框架与规则评分，'
-                '不是实时新闻或当日新增催化；未能追溯来源/日期的催化事件已不纳入本版。</div>'
+                '不是实时新闻或当日新增催化；缺少逐条来源链接与发布时间的“近期催化”句已隐藏'
+                f'（本版移除 {removed} 条）。</div>'
             )
             return note + content
 
@@ -548,6 +554,8 @@ def build_generator(
     audit = {
         "target_date": target_date,
         "market": market_meta,
+        "indices": market.get("indices", []),
+        "market_data": market.get("market_data", {}),
         "portfolio_date": portfolio_date,
         "portfolio_count": len(portfolio),
         "news": news_meta,

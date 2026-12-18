@@ -124,6 +124,10 @@ def _load_archive(path: Path) -> list[dict[str, Any]]:
 
 def _save_archive(path: Path, target_date: str, items: list[dict[str, Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        old = _load_archive(path)
+        if old == items:
+            return
     payload = {
         "target_date": target_date,
         "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
