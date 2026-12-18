@@ -1,0 +1,1453 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>盘后速递 - 投资研究中心</title>
+    <meta name="description" content="2026.12.18 · 盘后速递｜收盘数据与下一交易日条件化方案">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Chart.js -->
+    
+    
+    <!-- 标准导航栏样式 -->
+    
+        <style>
+            /* Glass-Nav 玻璃态导航栏 */
+            .glass-nav {
+                position: fixed;
+                top: 0;
+                left: 0;
+                right: 0;
+                z-index: 2147483647 !important;
+                background: rgba(0, 0, 0, 0.3);
+                backdrop-filter: blur(20px);
+                -webkit-backdrop-filter: blur(20px);
+                border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+                transition: background 0.3s ease;
+                isolation: isolate !important;
+                pointer-events: auto !important;
+            }
+            
+            .glass-nav.scrolled {
+                background: rgba(0, 0, 0, 0.7);
+            }
+            
+            .glass-nav * {
+                position: relative;
+                z-index: 2147483647 !important;
+                pointer-events: auto !important;
+            }
+            
+            .glass-nav-inner {
+                max-width: 80rem;
+                margin: 0 auto;
+                padding: 0 1rem;
+                height: 60px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+            }
+            
+            .glass-nav-logo {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                text-decoration: none;
+            }
+            
+            .glass-nav-logo-icon {
+                width: 32px;
+                height: 32px;
+                border-radius: 8px;
+                background: linear-gradient(135deg, #6366f1 0%, #a855f7 100%);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 14px;
+            }
+            
+            .glass-nav-logo-text {
+                color: white;
+                font-weight: 700;
+                font-size: 18px;
+            }
+            
+            .glass-nav-links {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                flex-wrap: wrap;
+            }
+            
+            .glass-nav-link {
+                padding: 6px 12px;
+                border-radius: 8px;
+                text-decoration: none;
+                font-size: 14px;
+                font-weight: 500;
+                color: rgba(255, 255, 255, 0.8);
+                transition: all 0.2s ease;
+            }
+            
+            .glass-nav-link:hover {
+                color: white;
+                background: rgba(255, 255, 255, 0.1);
+            }
+            
+            .glass-nav-link.active {
+                color: white;
+                background: rgba(255, 255, 255, 0.15);
+            }
+            
+            .hamburger-btn {
+                display: none;
+                background: rgba(255, 255, 255, 0.1);
+                border: none;
+                width: 36px;
+                height: 36px;
+                border-radius: 8px;
+                cursor: pointer;
+                font-size: 16px;
+                color: white;
+                align-items: center;
+                justify-content: center;
+            }
+            
+            /* 移动端菜单 - 玻璃态深色 */
+            .mobile-menu {
+                display: none;
+                position: fixed;
+                top: 0;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                background: rgba(15, 23, 42, 0.95);
+                backdrop-filter: blur(20px);
+                z-index: 2147483646;
+                flex-direction: column;
+                padding: 80px 24px 24px;
+            }
+            
+            .mobile-menu.show {
+                display: flex;
+            }
+            
+            .mobile-menu-item {
+                padding: 14px 16px;
+                border-radius: 10px;
+                text-decoration: none;
+                font-size: 16px;
+                font-weight: 500;
+                color: rgba(255, 255, 255, 0.8);
+                margin-bottom: 4px;
+                display: flex;
+                align-items: center;
+                gap: 12px;
+            }
+            
+            .mobile-menu-item:hover {
+                color: white;
+                background: rgba(255, 255, 255, 0.1);
+            }
+            
+            .mobile-menu-item.active {
+                color: white;
+                background: rgba(255, 255, 255, 0.15);
+            }
+            
+            .close-menu-btn {
+                position: absolute;
+                top: 16px;
+                right: 16px;
+                background: rgba(255, 255, 255, 0.1);
+                border: none;
+                width: 36px;
+                height: 36px;
+                border-radius: 8px;
+                cursor: pointer;
+                font-size: 16px;
+                color: white;
+            }
+            
+            @media (max-width: 768px) {
+                .glass-nav-links {
+                    display: none;
+                }
+                .hamburger-btn {
+                    display: flex;
+                }
+            }
+        </style>
+        
+    
+    <!-- 动效样式 -->
+    
+<style>
+/* 卡片悬停上浮效果 */
+.card-hover {
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.card-hover:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.08), 0 4px 8px rgba(0, 0, 0, 0.04) !important;
+}
+
+/* 入场淡入上移动画 */
+.fade-in-up {
+    opacity: 0;
+    transform: translateY(20px);
+    transition: opacity 0.6s ease-out, transform 0.6s ease-out;
+}
+.fade-in-up.visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+/* 数字滚动动画 */
+@keyframes countUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* 徽章标签系统 */
+.badge {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 16px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+}
+.badge-hot {
+    background: linear-gradient(135deg, rgba(245,158,11,0.25) 0%, rgba(217,119,6,0.2) 100%);
+    color: #fbbf24;
+}
+.badge-good {
+    background: linear-gradient(135deg, rgba(16,185,129,0.2) 0%, rgba(5,150,105,0.15) 100%);
+    color: #34d399;
+}
+.badge-risk {
+    background: linear-gradient(135deg, rgba(239,68,68,0.2) 0%, rgba(220,38,38,0.15) 100%);
+    color: #f87171;
+}
+.badge-info {
+    background: linear-gradient(135deg, rgba(59,130,246,0.2) 0%, rgba(37,99,235,0.15) 100%);
+    color: #60a5fa;
+}
+
+/* 表格悬停高亮 */
+.table-hover tbody tr:hover {
+    background: rgba(255,255,255,0.05) !important;
+}
+
+/* 折叠面板 */
+.collapse-content {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.3s ease-out;
+}
+.collapse-content.open {
+    max-height: 2000px;
+}
+.collapse-toggle {
+    cursor: pointer;
+    user-select: none;
+}
+.collapse-arrow {
+    transition: transform 0.3s ease;
+}
+.collapse-arrow.open {
+    transform: rotate(180deg);
+}
+
+/* 渐变进度条 */
+.progress-gradient {
+    background: linear-gradient(90deg, #ef4444 0%, #f59e0b 50%, #10b981 100%);
+}
+
+/* 玻璃态悬浮效果 */
+.glass-effect {
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+</style>
+
+    
+    <!-- 基础样式 -->
+    <style>
+        body {
+            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+            min-height: 100vh;
+            font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif;
+            padding-top: 80px;
+        }
+        
+        .content-area {
+            max-width: 64rem;
+            margin: 0 auto;
+            padding: 0 1.5rem;
+        }
+        
+        /* 报告标题样式 */
+        .report-header {
+            text-align: center;
+            color: white;
+            margin-bottom: 2rem;
+        }
+        
+        .report-header h1 {
+            font-size: 2rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+            text-shadow: 0 2px 10px rgba(0,0,0,0.2);
+        }
+        
+        .report-header p {
+            opacity: 0.9;
+            font-size: 1rem;
+        }
+        
+        /* 内容排版优化 */
+        .prose-content p {
+            margin-bottom: 1.5rem;
+            line-height: 1.8;
+        }
+        
+        .prose-content h3 {
+            font-size: 1.125rem;
+            font-weight: 600;
+            margin-top: 1.5rem;
+            margin-bottom: 0.75rem;
+            color: #1f2937;
+        }
+        
+        .prose-content h4 {
+            font-size: 1rem;
+            font-weight: 600;
+            margin-top: 1rem;
+            margin-bottom: 0.5rem;
+            color: #374151;
+        }
+        
+        .prose-content ul, .prose-content ol {
+            margin-bottom: 1.5rem;
+            padding-left: 1.5rem;
+        }
+        
+        .prose-content li {
+            margin-bottom: 0.5rem;
+            line-height: 1.7;
+        }
+        
+        .prose-content strong {
+            color: #1f2937;
+            font-weight: 600;
+        }
+        
+        /* 代码块 */
+        .prose-content code {
+            background: #f3f4f6;
+            padding: 0.125rem 0.375rem;
+            border-radius: 0.25rem;
+            font-size: 0.875rem;
+            font-family: 'SF Mono', Monaco, 'Courier New', monospace;
+        }
+        
+        .prose-content pre {
+            background: #1f2937;
+            color: #e5e7eb;
+            padding: 1rem;
+            border-radius: 0.5rem;
+            overflow-x: auto;
+            margin-bottom: 1.5rem;
+        }
+        
+        .prose-content pre code {
+            background: none;
+            padding: 0;
+            color: inherit;
+        }
+        
+        /* 返回按钮 */
+        .back-button {
+            display: inline-flex;
+            align-items: center;
+            color: white;
+            opacity: 0.9;
+            text-decoration: none;
+            margin-bottom: 1.5rem;
+            transition: opacity 0.2s;
+        }
+        
+        .back-button:hover {
+            opacity: 1;
+        }
+        
+        /* 移动端适配 */
+        @media (max-width: 768px) {
+            .report-header h1 {
+                font-size: 1.5rem;
+            }
+            
+            body {
+                padding-top: 70px;
+            }
+        }
+    </style>
+<link rel="stylesheet" href="/daily-news-insight/assets/global-dark.css">
+</head>
+<body>
+        <nav class="glass-nav">
+            <div class="glass-nav-inner">
+                <a href="/daily-news-insight/index.html" class="glass-nav-logo">
+                    <div class="glass-nav-logo-icon">📊</div>
+                    <span class="glass-nav-logo-text">投资研究中心</span>
+                </a>
+                <div class="glass-nav-links">
+                    
+            <a href="/daily-news-insight/index.html" class="glass-nav-link ">首页</a>
+            <a href="/daily-news-insight/daily/index.html" class="glass-nav-link ">日报</a>
+            <a href="/daily-news-insight/intraday/index.html" class="glass-nav-link ">盘中</a>
+            <a href="/daily-news-insight/aftermarket/index.html" class="glass-nav-link active">盘后</a>
+            <a href="/daily-news-insight/industry_chain/index.html" class="glass-nav-link ">产业链</a>
+            <a href="/daily-news-insight/weekly_review/index.html" class="glass-nav-link ">周复盘</a>
+            <a href="/daily-news-insight/weekend_express/index.html" class="glass-nav-link ">周末速递</a>
+            <a href="/daily-news-insight/tomorrow_catalyst/index.html" class="glass-nav-link ">明日催化</a>
+            <a href="/daily-news-insight/s_level_catalyst/index.html" class="glass-nav-link ">S级催化</a>
+            <a href="/daily-news-insight/monthly/index.html" class="glass-nav-link ">月报</a>
+                </div>
+                <button class="hamburger-btn" onclick="toggleMenu()">
+                    ☰
+                </button>
+            </div>
+        </nav>
+        
+        <!-- 移动端菜单 -->
+        <div class="mobile-menu" id="mobileMenu">
+            <button class="close-menu-btn" onclick="toggleMenu()">✕</button>
+            
+            <a href="/daily-news-insight/index.html" class="mobile-menu-item " onclick="toggleMenu()">首页</a>
+            <a href="/daily-news-insight/daily/index.html" class="mobile-menu-item " onclick="toggleMenu()">日报</a>
+            <a href="/daily-news-insight/intraday/index.html" class="mobile-menu-item " onclick="toggleMenu()">盘中</a>
+            <a href="/daily-news-insight/aftermarket/index.html" class="mobile-menu-item active" onclick="toggleMenu()">盘后</a>
+            <a href="/daily-news-insight/industry_chain/index.html" class="mobile-menu-item " onclick="toggleMenu()">产业链</a>
+            <a href="/daily-news-insight/weekly_review/index.html" class="mobile-menu-item " onclick="toggleMenu()">周复盘</a>
+            <a href="/daily-news-insight/weekend_express/index.html" class="mobile-menu-item " onclick="toggleMenu()">周末速递</a>
+            <a href="/daily-news-insight/tomorrow_catalyst/index.html" class="mobile-menu-item " onclick="toggleMenu()">明日催化</a>
+            <a href="/daily-news-insight/s_level_catalyst/index.html" class="mobile-menu-item " onclick="toggleMenu()">S级催化</a>
+            <a href="/daily-news-insight/monthly/index.html" class="mobile-menu-item " onclick="toggleMenu()">月报</a>
+        </div>
+        
+        <script>
+            function toggleMenu() {
+                const menu = document.getElementById('mobileMenu');
+                menu.classList.toggle('show');
+            }
+            
+            // 导航栏滚动加深效果
+            window.addEventListener('scroll', function() {
+                const nav = document.querySelector('.glass-nav');
+                if (nav) {
+                    if (window.scrollY > 50) {
+                        nav.classList.add('scrolled');
+                    } else {
+                        nav.classList.remove('scrolled');
+                    }
+                }
+            });
+        </script>
+        
+        <div class="content-area">
+            <a href="/daily-news-insight/aftermarket/index.html" class="back-button">← 返回列表</a>
+            <div class="report-header">
+                <h1>盘后速递</h1>
+                <p class="text-white/80">2026.12.18 · 盘后速递｜收盘数据与下一交易日条件化方案</p>
+            </div>
+        </div>
+        
+        <div class="content-area">
+            <div class="mb-10 last:mb-0">
+        <div style="background: linear-gradient(135deg, rgba(79, 70, 229, 0.15) 0%, rgba(124, 58, 237, 0.1) 100%); 
+                    border: 1px solid rgba(139, 92, 246, 0.3);
+                    border-radius: 14px; 
+                    padding: 16px 20px;
+                    display: flex; align-items: center;">
+            <div style="width: 36px; height: 36px; 
+                        background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+                        border-radius: 10px; display: flex; align-items: center; 
+                        justify-content: center; margin-right: 14px; flex-shrink: 0;
+                        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);">
+                
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="white">
+            <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/>
+        </svg>
+        
+            </div>
+            <div style="flex: 1; font-size: 14px; color: #a5b4fc; line-height: 1.5; font-weight: 500;">
+                <div style="font-weight: 600; margin-bottom: 4px;">今日核心</div>
+                指数没有给出全面修复信号：上证指数靠权重与防御板块收红，深证成指、创业板指分别下跌0.84%、1.19%，全市场3724只下跌，两市成交13466亿元、较上一交易日缩量48亿元。资金从电子、通信、计算机撤出，转向公用事业、社会服务、交通运输等低位或防御方向。下一交易日的关键不是猜测指数涨跌，而是观察“成交能否放大、下跌家数能否收敛、科技持仓能否收复5日线”。操作上不追海南、电力等当日高潮方向，持仓以关键价位做风险分级，新增试错只等待回踩确认。
+            </div>
+        </div>
+        </div>
+<div class="mb-10 last:mb-0">
+        <section style="margin-bottom: 32px;">
+            
+            <div style="display: flex; align-items: center; margin-bottom: 20px;">
+                
+                <div style="width: 40px; height: 40px; 
+                            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); 
+                            border-radius: 12px; display: flex; align-items: center; 
+                            justify-content: center; margin-right: 14px; flex-shrink: 0;
+                            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);">
+                    
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="white">
+            <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/>
+        </svg>
+        
+                </div>
+                
+                <div style="flex: 1; min-width: 0;">
+                    <h2 style="font-size: 20px; font-weight: 700; color: #f1f5f9; 
+                               margin: 0; line-height: 1.3;">
+                        📊 市场收盘总结
+                    </h2>
+                    
+                </div>
+                
+            </div>
+            
+            <div style="background: rgba(30, 30, 50, 0.5); 
+                        padding: 28px; 
+                        border: 1px solid rgba(255, 255, 255, 0.08);
+                        border-radius: 20px;
+                        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2), 0 1px 0 rgba(255, 255, 255, 0.05) inset;">
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 8px;"><div style="min-width: 0;">
+        <div style="background: linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%); 
+                    border-radius: 18px; 
+                    padding: 24px; 
+                    color: white;
+                    box-shadow: 0 8px 24px rgba(139, 92, 246, 0.4), 0 2px 8px rgba(0,0,0,0.1);
+                    transition: all 0.3s ease;
+                    position: relative;
+                    overflow: hidden;"
+             onmouseover="this.style.transform='translateY(-4px)'; this.style.boxShadow='0 12px 32px rgba(139, 92, 246, 0.4), 0 4px 12px rgba(0,0,0,0.15)';"
+             onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 8px 24px rgba(139, 92, 246, 0.4), 0 2px 8px rgba(0,0,0,0.1)';">
+            
+            <!-- 装饰光效 -->
+            <div style="position: absolute; top: -50%; right: -20%; 
+                        width: 200px; height: 200px; 
+                        background: radial-gradient(circle, rgba(255,255,255,0.15) 0%, transparent 70%);
+                        border-radius: 50%; pointer-events: none;"></div>
+            
+            
+            <div style="width: 48px; height: 48px; 
+                        background: rgba(255, 255, 255, 0.2); 
+                        border-radius: 14px; display: flex; align-items: center; 
+                        justify-content: center; margin-bottom: 16px;
+                        backdrop-filter: blur(10px);">
+                
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="white">
+            <path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/>
+        </svg>
+        
+            </div>
+            
+            
+            <div style="position: relative; z-index: 1;">
+                <div style="font-size: 14px; color: rgba(255,255,255,0.8); margin-bottom: 8px; font-weight: 500;">
+                    上证指数
+                </div>
+                <div style="font-size: 36px; font-weight: 800; line-height: 1.1; 
+                            text-shadow: 0 2px 10px rgba(0,0,0,0.1);">
+                    3,619.74
+                </div>
+                <div style="font-size: 13px; color: rgba(255,255,255,0.7); margin-top: 4px;">+0.10%</div>
+                
+            <div style="display: flex; align-items: center; color: rgba(255,255,255,0.9); 
+                        font-size: 14px; font-weight: 600; margin-top: 8px;">
+                <span style="margin-right: 4px;">↑</span>
+                <span>+0.10%</span>
+            </div>
+            
+            </div>
+        </div>
+        </div><div style="min-width: 0;">
+        <div style="background: linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%); 
+                    border-radius: 18px; 
+                    padding: 24px; 
+                    color: white;
+                    box-shadow: 0 8px 24px rgba(139, 92, 246, 0.4), 0 2px 8px rgba(0,0,0,0.1);
+                    transition: all 0.3s ease;
+                    position: relative;
+                    overflow: hidden;"
+             onmouseover="this.style.transform='translateY(-4px)'; this.style.boxShadow='0 12px 32px rgba(139, 92, 246, 0.4), 0 4px 12px rgba(0,0,0,0.15)';"
+             onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 8px 24px rgba(139, 92, 246, 0.4), 0 2px 8px rgba(0,0,0,0.1)';">
+            
+            <!-- 装饰光效 -->
+            <div style="position: absolute; top: -50%; right: -20%; 
+                        width: 200px; height: 200px; 
+                        background: radial-gradient(circle, rgba(255,255,255,0.15) 0%, transparent 70%);
+                        border-radius: 50%; pointer-events: none;"></div>
+            
+            
+            <div style="width: 48px; height: 48px; 
+                        background: rgba(255, 255, 255, 0.2); 
+                        border-radius: 14px; display: flex; align-items: center; 
+                        justify-content: center; margin-bottom: 16px;
+                        backdrop-filter: blur(10px);">
+                
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="white">
+            <path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/>
+        </svg>
+        
+            </div>
+            
+            
+            <div style="position: relative; z-index: 1;">
+                <div style="font-size: 14px; color: rgba(255,255,255,0.8); margin-bottom: 8px; font-weight: 500;">
+                    深证成指
+                </div>
+                <div style="font-size: 36px; font-weight: 800; line-height: 1.1; 
+                            text-shadow: 0 2px 10px rgba(0,0,0,0.1);">
+                    10,722.55
+                </div>
+                <div style="font-size: 13px; color: rgba(255,255,255,0.7); margin-top: 4px;">-0.84%</div>
+                
+            <div style="display: flex; align-items: center; color: rgba(255,255,255,0.9); 
+                        font-size: 14px; font-weight: 600; margin-top: 8px;">
+                <span style="margin-right: 4px;">↓</span>
+                <span>-0.84%</span>
+            </div>
+            
+            </div>
+        </div>
+        </div><div style="min-width: 0;">
+        <div style="background: linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%); 
+                    border-radius: 18px; 
+                    padding: 24px; 
+                    color: white;
+                    box-shadow: 0 8px 24px rgba(139, 92, 246, 0.4), 0 2px 8px rgba(0,0,0,0.1);
+                    transition: all 0.3s ease;
+                    position: relative;
+                    overflow: hidden;"
+             onmouseover="this.style.transform='translateY(-4px)'; this.style.boxShadow='0 12px 32px rgba(139, 92, 246, 0.4), 0 4px 12px rgba(0,0,0,0.15)';"
+             onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 8px 24px rgba(139, 92, 246, 0.4), 0 2px 8px rgba(0,0,0,0.1)';">
+            
+            <!-- 装饰光效 -->
+            <div style="position: absolute; top: -50%; right: -20%; 
+                        width: 200px; height: 200px; 
+                        background: radial-gradient(circle, rgba(255,255,255,0.15) 0%, transparent 70%);
+                        border-radius: 50%; pointer-events: none;"></div>
+            
+            
+            <div style="width: 48px; height: 48px; 
+                        background: rgba(255, 255, 255, 0.2); 
+                        border-radius: 14px; display: flex; align-items: center; 
+                        justify-content: center; margin-bottom: 16px;
+                        backdrop-filter: blur(10px);">
+                
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="white">
+            <path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/>
+        </svg>
+        
+            </div>
+            
+            
+            <div style="position: relative; z-index: 1;">
+                <div style="font-size: 14px; color: rgba(255,255,255,0.8); margin-bottom: 8px; font-weight: 500;">
+                    创业板指
+                </div>
+                <div style="font-size: 36px; font-weight: 800; line-height: 1.1; 
+                            text-shadow: 0 2px 10px rgba(0,0,0,0.1);">
+                    2,338.39
+                </div>
+                <div style="font-size: 13px; color: rgba(255,255,255,0.7); margin-top: 4px;">-1.19%</div>
+                
+            <div style="display: flex; align-items: center; color: rgba(255,255,255,0.9); 
+                        font-size: 14px; font-weight: 600; margin-top: 8px;">
+                <span style="margin-right: 4px;">↓</span>
+                <span>-1.19%</span>
+            </div>
+            
+            </div>
+        </div>
+        </div><div style="min-width: 0;">
+        <div style="background: linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%); 
+                    border-radius: 18px; 
+                    padding: 24px; 
+                    color: white;
+                    box-shadow: 0 8px 24px rgba(139, 92, 246, 0.4), 0 2px 8px rgba(0,0,0,0.1);
+                    transition: all 0.3s ease;
+                    position: relative;
+                    overflow: hidden;"
+             onmouseover="this.style.transform='translateY(-4px)'; this.style.boxShadow='0 12px 32px rgba(139, 92, 246, 0.4), 0 4px 12px rgba(0,0,0,0.15)';"
+             onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 8px 24px rgba(139, 92, 246, 0.4), 0 2px 8px rgba(0,0,0,0.1)';">
+            
+            <!-- 装饰光效 -->
+            <div style="position: absolute; top: -50%; right: -20%; 
+                        width: 200px; height: 200px; 
+                        background: radial-gradient(circle, rgba(255,255,255,0.15) 0%, transparent 70%);
+                        border-radius: 50%; pointer-events: none;"></div>
+            
+            
+            <div style="width: 48px; height: 48px; 
+                        background: rgba(255, 255, 255, 0.2); 
+                        border-radius: 14px; display: flex; align-items: center; 
+                        justify-content: center; margin-bottom: 16px;
+                        backdrop-filter: blur(10px);">
+                
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="white">
+            <path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/>
+        </svg>
+        
+            </div>
+            
+            
+            <div style="position: relative; z-index: 1;">
+                <div style="font-size: 14px; color: rgba(255,255,255,0.8); margin-bottom: 8px; font-weight: 500;">
+                    科创50
+                </div>
+                <div style="font-size: 36px; font-weight: 800; line-height: 1.1; 
+                            text-shadow: 0 2px 10px rgba(0,0,0,0.1);">
+                    1,343.90
+                </div>
+                <div style="font-size: 13px; color: rgba(255,255,255,0.7); margin-top: 4px;">+0.28%</div>
+                
+            <div style="display: flex; align-items: center; color: rgba(255,255,255,0.9); 
+                        font-size: 14px; font-weight: 600; margin-top: 8px;">
+                <span style="margin-right: 4px;">↑</span>
+                <span>+0.28%</span>
+            </div>
+            
+            </div>
+        </div>
+        </div></div><div style="margin-top: 16px; display: flex; gap: 12px;">
+                <div style="flex: 1; background: rgba(255,255,255,0.05); border-radius: 12px; padding: 14px;">
+                    <div style="font-size: 12px; color: #94a3b8; margin-bottom: 4px;">成交额</div>
+                    <div style="font-size: 16px; font-weight: 700; color: #f1f5f9;">13,466亿元（沪深两市，较上日-48亿元）</div>
+                </div>
+                <div style="flex: 1; background: rgba(255,255,255,0.05); border-radius: 12px; padding: 14px;">
+                    <div style="font-size: 12px; color: #94a3b8; margin-bottom: 4px;">北向资金</div>
+                    <div style="font-size: 16px; font-weight: 700; color: #f1f5f9;">全市场净额未取得；仅确认23只龙虎榜北向标的合计净买3.07亿元，不能替代全市场北向</div>
+                </div></div>
+            </div>
+        </section>
+        </div>
+<div class="mb-10 last:mb-0">
+        <section style="margin-bottom: 32px;">
+            
+            <div style="display: flex; align-items: center; margin-bottom: 20px;">
+                
+                <div style="width: 40px; height: 40px; 
+                            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); 
+                            border-radius: 12px; display: flex; align-items: center; 
+                            justify-content: center; margin-right: 14px; flex-shrink: 0;
+                            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);">
+                    
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="white">
+            <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/>
+        </svg>
+        
+                </div>
+                
+                <div style="flex: 1; min-width: 0;">
+                    <h2 style="font-size: 20px; font-weight: 700; color: #f1f5f9; 
+                               margin: 0; line-height: 1.3;">
+                        市场宽度与资金口径
+                    </h2>
+                    
+                </div>
+                
+            </div>
+            
+            <div style="background: rgba(30, 30, 50, 0.5); 
+                        padding: 28px; 
+                        border: 1px solid rgba(255, 255, 255, 0.08);
+                        border-radius: 20px;
+                        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2), 0 1px 0 rgba(255, 255, 255, 0.05) inset;">
+                <div style="background:rgba(30,30,50,.5);padding:24px;border:1px solid rgba(255,255,255,.08);border-radius:20px;box-shadow:0 4px 16px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.04)"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px">
+<div style="background:rgba(239,68,68,.08);border-radius:12px;padding:14px"><div style="color:#94a3b8;font-size:12px">上涨 / 下跌 / 平盘</div><div style="color:#f1f5f9;font-size:18px;font-weight:800;margin-top:5px">1,630 / 3,724 / 226</div></div>
+<div style="background:rgba(245,158,11,.08);border-radius:12px;padding:14px"><div style="color:#94a3b8;font-size:12px">涨停 / 跌停</div><div style="color:#f1f5f9;font-size:18px;font-weight:800;margin-top:5px">57 / 20</div></div>
+<div style="background:rgba(16,185,129,.07);border-radius:12px;padding:14px"><div style="color:#94a3b8;font-size:12px">涨幅9%以上 / 跌幅9%以上</div><div style="color:#f1f5f9;font-size:18px;font-weight:800;margin-top:5px">67 / 40</div></div>
+<div style="background:rgba(59,130,246,.08);border-radius:12px;padding:14px"><div style="color:#94a3b8;font-size:12px">全市场主力资金</div><div style="color:#10b981;font-size:18px;font-weight:800;margin-top:5px">净流出281.48亿元</div></div></div>
+<p style="margin:0;color:#94a3b8;font-size:12px;line-height:1.85">涨跌家数、涨停跌停及9%以上统计采用20261218 17:30数据快照的Wind／大智慧VIP口径，覆盖沪深京市场；主力资金及行业资金采用证券时报·数据宝口径。不同数据商对涨停、跌停、北交所及大单划分存在差异，例如另有盘面统计给出56家涨停、23家跌停，本报告不把不同口径拼接计算。指数与成交额为沪深市场口径。</p></div>
+            </div>
+        </section>
+        </div>
+<div class="mb-10 last:mb-0">
+        <section style="margin-bottom: 32px;">
+            
+            <div style="display: flex; align-items: center; margin-bottom: 20px;">
+                
+                <div style="width: 40px; height: 40px; 
+                            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); 
+                            border-radius: 12px; display: flex; align-items: center; 
+                            justify-content: center; margin-right: 14px; flex-shrink: 0;
+                            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);">
+                    
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="white">
+            <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/>
+        </svg>
+        
+                </div>
+                
+                <div style="flex: 1; min-width: 0;">
+                    <h2 style="font-size: 20px; font-weight: 700; color: #f1f5f9; 
+                               margin: 0; line-height: 1.3;">
+                        涨跌榜：强势集中在少数方向，高位负反馈仍在
+                    </h2>
+                    
+                </div>
+                
+            </div>
+            
+            <div style="background: rgba(30, 30, 50, 0.5); 
+                        padding: 28px; 
+                        border: 1px solid rgba(255, 255, 255, 0.08);
+                        border-radius: 20px;
+                        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2), 0 1px 0 rgba(255, 255, 255, 0.05) inset;">
+                <div style="background:rgba(30,30,50,.5);padding:24px;border:1px solid rgba(255,255,255,.08);border-radius:20px;box-shadow:0 4px 16px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.04)"><h3 style="color:#f87171;font-size:15px;margin:0 0 10px">强势与涨停代表（已核验收盘行情）</h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:720px"><thead><tr style="background:rgba(255,255,255,.035)"><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">名称</th><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">代码</th><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">收盘</th><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">涨跌幅</th><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">成交／换手</th><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">解读</th></tr></thead><tbody><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">新迅达</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">300518</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">18.79元</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top"><span style="color:#ef4444;font-weight:700;white-space:nowrap">+19.99%</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">5.11亿元／14.53%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">创业板20cm高弹性样本，不代表可追涨</td></tr><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">中创环保</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">300056</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">9.29元</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top"><span style="color:#ef4444;font-weight:700;white-space:nowrap">+20.03%</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">6.18亿元／17.97%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">环保高波动样本，次日看承接</td></tr><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">康芝药业</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">300086</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">5.50元</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top"><span style="color:#ef4444;font-weight:700;white-space:nowrap">+20.09%</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">4.75亿元／20.36%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">机构席位净买5844.50万元</td></tr><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">汇源通信</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">000586</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">12.39元</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top"><span style="color:#ef4444;font-weight:700;white-space:nowrap">+10.04%</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">5.82亿元／24.96%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">通信板块内的缩容高标</td></tr><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">康强电子</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">002119</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">21.92元</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top"><span style="color:#ef4444;font-weight:700;white-space:nowrap">+9.98%</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">17.45亿元／21.71%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">深股通、机构与游资共同上榜</td></tr><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">*ST建艺</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">002789</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">7.35元</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top"><span style="color:#ef4444;font-weight:700;white-space:nowrap">+6.37%</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">0.26亿元／2.32%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">三日榜净卖出22.11万元</td></tr></tbody></table></div><h3 style="color:#34d399;font-size:15px;margin:24px 0 10px">弱势与跌停代表（已核验行情或权威报道）</h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:720px"><thead><tr style="background:rgba(255,255,255,.035)"><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">名称</th><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">代码</th><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">收盘</th><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">涨跌幅</th><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">成交／换手</th><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">解读</th></tr></thead><tbody><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">绿地控股</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">600606</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">0.98元</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top"><span style="color:#10b981;font-weight:700;white-space:nowrap">-10.09%</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">3.08亿元／2.17%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">低价地产股，趋势与价格风险需核查</td></tr><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">京基智农</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">000048</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">10.92元</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top"><span style="color:#10b981;font-weight:700;white-space:nowrap">-9.98%</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">3.44亿元／5.71%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">跌停样本，超跌不直接等于买点</td></tr><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">山鹰国际</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">600567</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">0.86元</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top"><span style="color:#10b981;font-weight:700;white-space:nowrap">-9.47%</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">3.64亿元／6.58%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">低价股走弱，重视流动性风险</td></tr><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">东方海洋</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">002086</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">6.20元</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top"><span style="color:#10b981;font-weight:700;white-space:nowrap">-8.28%</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">41.43亿元／39.84%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">高换手回落，筹码分歧显著</td></tr><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">北特科技</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">603009</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">—</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top"><span style="color:#10b981;font-weight:700;white-space:nowrap">-10.01%</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">汽车／机器人高位股</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">政策落地日跌停，形成负反馈</td></tr><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">冰轮环境</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">000811</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">—</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top"><span style="color:#10b981;font-weight:700;white-space:nowrap">-9.99%</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">换手9.12%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">龙虎榜净卖2.58亿元</td></tr></tbody></table></div><p style="color:#94a3b8;font-size:12px;line-height:1.8;margin:12px 0 0">这是用于复盘的强弱代表名单，不是交易所完整涨幅榜或跌幅榜；“—”表示本次未取得可交叉验证的收盘价，故不填造。</p></div>
+            </div>
+        </section>
+        </div>
+<div class="mb-10 last:mb-0">
+        <section style="margin-bottom: 32px;">
+            
+            <div style="display: flex; align-items: center; margin-bottom: 20px;">
+                
+                <div style="width: 40px; height: 40px; 
+                            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); 
+                            border-radius: 12px; display: flex; align-items: center; 
+                            justify-content: center; margin-right: 14px; flex-shrink: 0;
+                            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);">
+                    
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="white">
+            <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/>
+        </svg>
+        
+                </div>
+                
+                <div style="flex: 1; min-width: 0;">
+                    <h2 style="font-size: 20px; font-weight: 700; color: #f1f5f9; 
+                               margin: 0; line-height: 1.3;">
+                        板块复盘：防御轮动与科技缩容并存
+                    </h2>
+                    
+                </div>
+                
+            </div>
+            
+            <div style="background: rgba(30, 30, 50, 0.5); 
+                        padding: 28px; 
+                        border: 1px solid rgba(255, 255, 255, 0.08);
+                        border-radius: 20px;
+                        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2), 0 1px 0 rgba(255, 255, 255, 0.05) inset;">
+                <div style="background:rgba(30,30,50,.5);padding:24px;border:1px solid rgba(255,255,255,.08);border-radius:20px;box-shadow:0 4px 16px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.04)"><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:720px"><thead><tr style="background:rgba(255,255,255,.035)"><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">板块</th><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">涨跌幅</th><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">主力净额</th><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">龙头／代表股与资金</th><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">持续性判断与验证条件</th></tr></thead><tbody><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">公用事业</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">申万 +0.46%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top"><span style="color:#ef4444;font-weight:650;white-space:nowrap">+14.20亿</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">华电辽能+9.98%、主力+5.45亿；露笑科技+10.04%、+2.96亿；梅雁吉祥+10.17%、+1.58亿</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">防御与电力个股共振，但华电辽能换手已达16.00%。只有净流入延续、龙头高开后不放量长阴，持续性才成立；次日不追一致高开。</td></tr><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">社会服务</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">申万 +0.72%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top"><span style="color:#ef4444;font-weight:650;white-space:nowrap">+8.09亿</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">凯撒旅业+10.10%、西安饮食+10.02%；腾讯旅游及景区、酒店餐饮分类分别+2.66%、+1.44%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">海南免签与消费修复共同催化。部分政策到2027年2月才实施，不能全部当作次日业绩；若涨停股开板后承接变弱，板块会快速分化。</td></tr><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">交通运输</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">申万 +0.99%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top"><span style="color:#ef4444;font-weight:650;white-space:nowrap">+1.33亿</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">海峡股份+10.06%、+1.21亿；三羊马+10.01%、+0.99亿；中远海控+2.31%、+0.80亿</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">海南航运、物流与红利属性叠加，流入规模小于公用事业。观察海峡股份承接及中远海控能否突破18.05—18.34元压力带。</td></tr><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">计算机</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">申万 -1.14%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top"><span style="color:#10b981;font-weight:650;white-space:nowrap">-38.13亿</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">荣联科技+10.02%、+5.93亿；太极股份+9.98%、+1.25亿；思创智联+20.18%、+1.00亿</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">指数与资金均弱，仅少数题材股抱团，不能定义为主升。若荣联科技高换手后不能维持强势，短线情绪可能再次回落。</td></tr><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">通信</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">申万 -1.72%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top"><span style="color:#10b981;font-weight:650;white-space:nowrap">-57.00亿</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">汇源通信+10.04%、换手24.96%，但板块整体跌幅居前，资金净流出规模居前</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">强势个股与板块背离，说明资金缩容而非全面回流。只有净流出明显收窄、权重止跌，才可讨论修复；单靠一只高标不能确认持续性。</td></tr><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">汽车</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">申万 -1.58%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top"><span style="color:#10b981;font-weight:650;white-space:nowrap">-25.78亿</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">海马汽车+10.06%、+1.44亿；北特科技-10.01%、拓普集团-5.38%、新泉股份-7.42%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">机器人标准利好未能阻止高位零部件股补跌，属于内部撕裂。先等北特科技等负反馈停止，再判断机器人链条是否有二次修复。</td></tr></tbody></table></div><p style="margin:16px 0 0;color:#94a3b8;font-size:12px;line-height:1.85">行业涨跌幅及主力资金采用粤开证券日报所引Wind与证券时报·数据宝的申万一级口径；个股行情和资金来自腾讯自选股。腾讯行业／概念分类只在社会服务一行交叉观察，不与申万涨跌幅混合计算。电子行业当日主力净流出59.34亿元，与通信、计算机共同构成下一交易日的重要风险约束。</p></div>
+            </div>
+        </section>
+        </div>
+<div class="mb-10 last:mb-0">
+        <section style="margin-bottom: 32px;">
+            
+            <div style="display: flex; align-items: center; margin-bottom: 20px;">
+                
+                <div style="width: 40px; height: 40px; 
+                            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); 
+                            border-radius: 12px; display: flex; align-items: center; 
+                            justify-content: center; margin-right: 14px; flex-shrink: 0;
+                            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);">
+                    
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="white">
+            <path d="M20 6h-4V4c0-1.11-.89-2-2-2h-4c-1.11 0-2 .89-2 2v2H4c-1.11 0-1.99.89-1.99 2L2 19c0 1.11.89 2 2 2h16c1.1 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-6 0h-4V4h4v2z"/>
+        </svg>
+        
+                </div>
+                
+                <div style="flex: 1; min-width: 0;">
+                    <h2 style="font-size: 20px; font-weight: 700; color: #f1f5f9; 
+                               margin: 0; line-height: 1.3;">
+                        七只持仓逐一诊断：先看失效价，再谈补仓
+                    </h2>
+                    
+                </div>
+                
+            </div>
+            
+            <div style="background: rgba(30, 30, 50, 0.5); 
+                        padding: 28px; 
+                        border: 1px solid rgba(255, 255, 255, 0.08);
+                        border-radius: 20px;
+                        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2), 0 1px 0 rgba(255, 255, 255, 0.05) inset;">
+                <div style="background:linear-gradient(145deg,rgba(30,41,59,.82),rgba(15,23,42,.72));border:1px solid rgba(255,255,255,.08);border-top:3px solid #60a5fa;border-radius:18px;padding:20px;margin-bottom:15px;box-shadow:0 8px 24px rgba(0,0,0,.18)">
+    <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap"><div><div style="font-size:17px;font-weight:800;color:#f1f5f9">英维克 <span style="font-size:12px;color:#94a3b8;font-weight:500">002837</span></div><div style="font-size:12px;color:#94a3b8;margin-top:5px">收于 <b style="color:#e2e8f0;font-size:15px">34.21</b> 元 · <span style="color:#10b981;font-weight:700;white-space:nowrap">-3.44%</span></div></div><div style="text-align:right;font-size:12px;color:#94a3b8;line-height:1.8">成交 10.18亿元<br>换手 2.57%</div></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:9px;margin-top:15px">
+    <div style="background:rgba(255,255,255,.045);border-radius:10px;padding:9px 11px;font-size:12px;color:#94a3b8">主力净额<br><span style="font-size:14px;font-weight:750"><span style="color:#10b981;font-weight:650;white-space:nowrap">-0.67亿</span></span></div>
+    <div style="background:rgba(255,255,255,.045);border-radius:10px;padding:9px 11px;font-size:12px;color:#94a3b8">均线/指标<br><span style="font-size:12.5px;color:#e2e8f0;line-height:1.6">MA5/10/20/60：34.80/35.21/35.10/41.63；RSI6=22.52，超卖但仍强空头</span></div>
+    <div style="background:rgba(255,255,255,.045);border-radius:10px;padding:9px 11px;font-size:12px;color:#94a3b8">支撑与压力<br><span style="font-size:12.5px;color:#e2e8f0;line-height:1.6">支撑33.60、32.50；压力34.70、35.90</span></div></div>
+    <p style="margin:14px 0 0;color:#cbd5e1;font-size:13px;line-height:1.85"><b>方案：</b>超卖不等于反转。若低开跌破33.60且30分钟不能收回，先降低机动仓，下一道观察位32.50；若反抽34.70后仍不能站稳，不补仓；只有重新收复35.21元附近10日线且资金持续回流，才保留修复预期。35.10—35.21元未收复前不做左侧摊低。5日主力仍小幅净流入约513万元，但无法抵消当日6712万元流出与趋势压力。</p></div><div style="background:linear-gradient(145deg,rgba(30,41,59,.82),rgba(15,23,42,.72));border:1px solid rgba(255,255,255,.08);border-top:3px solid #f59e0b;border-radius:18px;padding:20px;margin-bottom:15px;box-shadow:0 8px 24px rgba(0,0,0,.18)">
+    <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap"><div><div style="font-size:17px;font-weight:800;color:#f1f5f9">铜冠铜箔 <span style="font-size:12px;color:#94a3b8;font-weight:500">301217</span></div><div style="font-size:12px;color:#94a3b8;margin-top:5px">收于 <b style="color:#e2e8f0;font-size:15px">61.30</b> 元 · <span style="color:#10b981;font-weight:700;white-space:nowrap">-3.95%</span></div></div><div style="text-align:right;font-size:12px;color:#94a3b8;line-height:1.8">成交 8.09亿元<br>换手 1.56%</div></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:9px;margin-top:15px">
+    <div style="background:rgba(255,255,255,.045);border-radius:10px;padding:9px 11px;font-size:12px;color:#94a3b8">主力净额<br><span style="font-size:14px;font-weight:750"><span style="color:#10b981;font-weight:650;white-space:nowrap">-0.55亿</span></span></div>
+    <div style="background:rgba(255,255,255,.045);border-radius:10px;padding:9px 11px;font-size:12px;color:#94a3b8">均线/指标<br><span style="font-size:12.5px;color:#e2e8f0;line-height:1.6">MA5/10/20/60：62.75/63.51/64.71/76.69；RSI6=16.18，空头排列</span></div>
+    <div style="background:rgba(255,255,255,.045);border-radius:10px;padding:9px 11px;font-size:12px;color:#94a3b8">支撑与压力<br><span style="font-size:12.5px;color:#e2e8f0;line-height:1.6">支撑61.10、60.20；压力63.10、63.51，其后64.71</span></div></div>
+    <p style="margin:14px 0 0;color:#cbd5e1;font-size:13px;line-height:1.85"><b>方案：</b>61.00—61.10元是首要风控区。放量跌破61.00且不能快速收回，应继续收缩弱势仓位，不把60.20元当作必然反弹点；反抽63.10—63.51元受阻，同样以降低机动仓为主。只有站回64.71元并伴随成交改善，才讨论趋势修复。5日主力净流出7607.74万元，不支持越跌越买。</p></div><div style="background:linear-gradient(145deg,rgba(30,41,59,.82),rgba(15,23,42,.72));border:1px solid rgba(255,255,255,.08);border-top:3px solid #a78bfa;border-radius:18px;padding:20px;margin-bottom:15px;box-shadow:0 8px 24px rgba(0,0,0,.18)">
+    <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap"><div><div style="font-size:17px;font-weight:800;color:#f1f5f9">雅克科技 <span style="font-size:12px;color:#94a3b8;font-weight:500">002409</span></div><div style="font-size:12px;color:#94a3b8;margin-top:5px">收于 <b style="color:#e2e8f0;font-size:15px">84.16</b> 元 · <span style="color:#10b981;font-weight:700;white-space:nowrap">-2.17%</span></div></div><div style="text-align:right;font-size:12px;color:#94a3b8;line-height:1.8">成交 10.87亿元<br>换手 3.99%</div></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:9px;margin-top:15px">
+    <div style="background:rgba(255,255,255,.045);border-radius:10px;padding:9px 11px;font-size:12px;color:#94a3b8">主力净额<br><span style="font-size:14px;font-weight:750"><span style="color:#ef4444;font-weight:650;white-space:nowrap">+0.04亿</span></span></div>
+    <div style="background:rgba(255,255,255,.045);border-radius:10px;padding:9px 11px;font-size:12px;color:#94a3b8">均线/指标<br><span style="font-size:12.5px;color:#e2e8f0;line-height:1.6">MA5/10/20/60：85.79/86.43/84.92/94.20；略低于20日线，RSI6=26.33</span></div>
+    <div style="background:rgba(255,255,255,.045);border-radius:10px;padding:9px 11px;font-size:12px;color:#94a3b8">支撑与压力<br><span style="font-size:12.5px;color:#e2e8f0;line-height:1.6">支撑83.30、80.10；压力84.20、85.79—86.43，其后88.10</span></div></div>
+    <p style="margin:14px 0 0;color:#cbd5e1;font-size:13px;line-height:1.85"><b>方案：</b>当日主力小幅净流入446.07万元，但5日仍净流出3772.90万元，只能视为弱承接。83.30元不破可观察；收盘跌破83.30元先减机动仓。80.14—83.67元存在未回补向上缺口，进入该区域也不预设必有支撑。反抽85.79—86.43元不能收复则继续控制仓位，放量站稳88.10元才是较强修复信号。</p></div><div style="background:linear-gradient(145deg,rgba(30,41,59,.82),rgba(15,23,42,.72));border:1px solid rgba(255,255,255,.08);border-top:3px solid #ef4444;border-radius:18px;padding:20px;margin-bottom:15px;box-shadow:0 8px 24px rgba(0,0,0,.18)">
+    <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap"><div><div style="font-size:17px;font-weight:800;color:#f1f5f9">*ST建艺 <span style="font-size:12px;color:#94a3b8;font-weight:500">002789</span></div><div style="font-size:12px;color:#94a3b8;margin-top:5px">收于 <b style="color:#e2e8f0;font-size:15px">7.35</b> 元 · <span style="color:#ef4444;font-weight:700;white-space:nowrap">+6.37%</span></div></div><div style="text-align:right;font-size:12px;color:#94a3b8;line-height:1.8">成交 0.26亿元<br>换手 2.32%</div></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:9px;margin-top:15px">
+    <div style="background:rgba(255,255,255,.045);border-radius:10px;padding:9px 11px;font-size:12px;color:#94a3b8">主力净额<br><span style="font-size:14px;font-weight:750"><span style="color:#ef4444;font-weight:650;white-space:nowrap">+0.01亿</span></span></div>
+    <div style="background:rgba(255,255,255,.045);border-radius:10px;padding:9px 11px;font-size:12px;color:#94a3b8">均线/指标<br><span style="font-size:12.5px;color:#e2e8f0;line-height:1.6">MA5/10/20：7.20/7.14/7.17；仍远低于MA60=9.95，仅属短线修复</span></div>
+    <div style="background:rgba(255,255,255,.045);border-radius:10px;padding:9px 11px;font-size:12px;color:#94a3b8">支撑与压力<br><span style="font-size:12.5px;color:#e2e8f0;line-height:1.6">支撑7.30、7.20；压力7.40—7.45，其后7.50</span></div></div>
+    <p style="margin:14px 0 0;color:#cbd5e1;font-size:13px;line-height:1.85"><b>方案：</b>三日榜合计买入2148.86万元、卖出2170.97万元，净卖出22.11万元，不能解释成12月18日单日抢筹。盘后公告签署重整投资协议，发行价4.74元／股、约1.3169亿股、募资约6.2421亿元；既带来进展，也带来摊薄、执行及退市风险。次日不追高：冲高后跌回7.30元下方且放量，先降交易仓；跌破7.20元进一步风险降级。站稳7.50元且公告风险充分核对后才保留观察仓，不据单一协议加仓。</p></div><div style="background:linear-gradient(145deg,rgba(30,41,59,.82),rgba(15,23,42,.72));border:1px solid rgba(255,255,255,.08);border-top:3px solid #f97316;border-radius:18px;padding:20px;margin-bottom:15px;box-shadow:0 8px 24px rgba(0,0,0,.18)">
+    <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap"><div><div style="font-size:17px;font-weight:800;color:#f1f5f9">华海诚科 <span style="font-size:12px;color:#94a3b8;font-weight:500">688535</span></div><div style="font-size:12px;color:#94a3b8;margin-top:5px">收于 <b style="color:#e2e8f0;font-size:15px">89.80</b> 元 · <span style="color:#10b981;font-weight:700;white-space:nowrap">-3.17%</span></div></div><div style="text-align:right;font-size:12px;color:#94a3b8;line-height:1.8">成交 7.70亿元<br>换手 5.86%</div></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:9px;margin-top:15px">
+    <div style="background:rgba(255,255,255,.045);border-radius:10px;padding:9px 11px;font-size:12px;color:#94a3b8">主力净额<br><span style="font-size:14px;font-weight:750"><span style="color:#10b981;font-weight:650;white-space:nowrap">-0.32亿</span></span></div>
+    <div style="background:rgba(255,255,255,.045);border-radius:10px;padding:9px 11px;font-size:12px;color:#94a3b8">均线/指标<br><span style="font-size:12.5px;color:#e2e8f0;line-height:1.6">MA5/10/20/60：93.71/98.15/91.21/84.58；跌破20日线，5日流出较大</span></div>
+    <div style="background:rgba(255,255,255,.045);border-radius:10px;padding:9px 11px;font-size:12px;color:#94a3b8">支撑与压力<br><span style="font-size:12.5px;color:#e2e8f0;line-height:1.6">近端观察89.58当日低点；84.58为60日线；压力91.21、93.71</span></div></div>
+    <p style="margin:14px 0 0;color:#cbd5e1;font-size:13px;line-height:1.85"><b>方案：</b>5日主力净流出约3.68亿元，是组合中资金压力较突出的品种。89.58元若被放量跌破，不把84.58元当作必然见底位置，应先降低高波动仓位并等待止跌结构；反抽91.21元不能收复，说明20日线由支撑转压力，93.71元是更强修复确认位。此前80—90元研究区间不能机械等同于全面抄底区。</p></div><div style="background:linear-gradient(145deg,rgba(30,41,59,.82),rgba(15,23,42,.72));border:1px solid rgba(255,255,255,.08);border-top:3px solid #38bdf8;border-radius:18px;padding:20px;margin-bottom:15px;box-shadow:0 8px 24px rgba(0,0,0,.18)">
+    <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap"><div><div style="font-size:17px;font-weight:800;color:#f1f5f9">长电科技 <span style="font-size:12px;color:#94a3b8;font-weight:500">600584</span></div><div style="font-size:12px;color:#94a3b8;margin-top:5px">收于 <b style="color:#e2e8f0;font-size:15px">54.77</b> 元 · <span style="color:#10b981;font-weight:700;white-space:nowrap">-0.74%</span></div></div><div style="text-align:right;font-size:12px;color:#94a3b8;line-height:1.8">成交 25.34亿元<br>换手 2.56%</div></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:9px;margin-top:15px">
+    <div style="background:rgba(255,255,255,.045);border-radius:10px;padding:9px 11px;font-size:12px;color:#94a3b8">主力净额<br><span style="font-size:14px;font-weight:750"><span style="color:#10b981;font-weight:650;white-space:nowrap">-1.21亿</span></span></div>
+    <div style="background:rgba(255,255,255,.045);border-radius:10px;padding:9px 11px;font-size:12px;color:#94a3b8">均线/指标<br><span style="font-size:12.5px;color:#e2e8f0;line-height:1.6">按Stockdata日K重算：MA5/10/20约55.36/56.21/55.51，MA60约56.99；位于短中期均线下方</span></div>
+    <div style="background:rgba(255,255,255,.045);border-radius:10px;padding:9px 11px;font-size:12px;color:#94a3b8">支撑与压力<br><span style="font-size:12.5px;color:#e2e8f0;line-height:1.6">支撑54.19、54.14；压力55.36、55.51，其后56.21</span></div></div>
+    <p style="margin:14px 0 0;color:#cbd5e1;font-size:13px;line-height:1.85"><b>方案：</b>当日跌幅不算最大，但成交25.34亿元、主力净流出1.21亿元，5日累计净流出6.11亿元，大资金仍在降低封测敞口。54.19元是当日低点，54.14元为12月15日低点；若54.14元失守且放量，应继续减机动仓。反抽55.36—55.51元不能放量收复，不新增；重新站回55.51元并止住连续流出，才具备喘息条件，56.21元是进一步修复检验位。</p></div><div style="background:linear-gradient(145deg,rgba(30,41,59,.82),rgba(15,23,42,.72));border:1px solid rgba(255,255,255,.08);border-top:3px solid #e879f9;border-radius:18px;padding:20px;margin-bottom:15px;box-shadow:0 8px 24px rgba(0,0,0,.18)">
+    <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap"><div><div style="font-size:17px;font-weight:800;color:#f1f5f9">风华高科 <span style="font-size:12px;color:#94a3b8;font-weight:500">000636</span></div><div style="font-size:12px;color:#94a3b8;margin-top:5px">收于 <b style="color:#e2e8f0;font-size:15px">29.79</b> 元 · <span style="color:#10b981;font-weight:700;white-space:nowrap">-3.09%</span></div></div><div style="text-align:right;font-size:12px;color:#94a3b8;line-height:1.8">成交 14.41亿元<br>换手 4.13%</div></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:9px;margin-top:15px">
+    <div style="background:rgba(255,255,255,.045);border-radius:10px;padding:9px 11px;font-size:12px;color:#94a3b8">主力净额<br><span style="font-size:14px;font-weight:750"><span style="color:#10b981;font-weight:650;white-space:nowrap">-1.71亿</span></span></div>
+    <div style="background:rgba(255,255,255,.045);border-radius:10px;padding:9px 11px;font-size:12px;color:#94a3b8">均线/指标<br><span style="font-size:12.5px;color:#e2e8f0;line-height:1.6">按Stockdata日K重算：MA5/10/20约30.14/30.37/30.57，MA60约36.68；短线均线压制</span></div>
+    <div style="background:rgba(255,255,255,.045);border-radius:10px;padding:9px 11px;font-size:12px;color:#94a3b8">支撑与压力<br><span style="font-size:12.5px;color:#e2e8f0;line-height:1.6">支撑29.71当日低点，其后29.18；压力30.14、30.37，其后30.57</span></div></div>
+    <p style="margin:14px 0 0;color:#cbd5e1;font-size:13px;line-height:1.85"><b>方案：</b>当日主力净流出1.71亿元、5日净流出1.46亿元，不能仅以三季度业绩高增长解释短线抛压。若跌破29.71元且30分钟无法收回，先减机动仓；29.18元为12月15日低点，失守则继续控制敞口。反抽30.14—30.37元仍缩量受阻，不执行摊低成本。重新站稳30.37元并出现资金回流才暂缓减仓，30.57元是更强修复检验位。旧记录中的30.00元成本与历史笔记33.12元冲突，任何成本止损必须先以真实账户校准。</p></div><div style="margin-top:18px;padding:16px 18px;background:rgba(245,158,11,.07);border:1px solid rgba(245,158,11,.2);border-radius:14px;color:#d6b36a;font-size:12.5px;line-height:1.85"><b>组合数据校验提示：</b>当前组合文件包含上述7只股票，系统旧快照记录总市值56,072元、总成本78,904元、累计收益率-28.94%。股数、成本与部分止损参数多日未更新，因此本报告只采用已核验的当日行情、资金与技术位，不把旧成本或旧止损当作已确认交易指令。执行前应以券商账户的真实可用股数、成本、除权除息及风险警示状态为准。技术指标来自腾讯前复权分析；长电科技、风华高科由Stockdata日K重算，支撑压力优先采用近期高低点，均线会随下一交易日K线变化。</div>
+            </div>
+        </section>
+        </div>
+<div class="mb-10 last:mb-0">
+        <section style="margin-bottom: 32px;">
+            
+            <div style="display: flex; align-items: center; margin-bottom: 20px;">
+                
+                <div style="width: 40px; height: 40px; 
+                            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); 
+                            border-radius: 12px; display: flex; align-items: center; 
+                            justify-content: center; margin-right: 14px; flex-shrink: 0;
+                            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);">
+                    
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="white">
+            <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/>
+        </svg>
+        
+                </div>
+                
+                <div style="flex: 1; min-width: 0;">
+                    <h2 style="font-size: 20px; font-weight: 700; color: #f1f5f9; 
+                               margin: 0; line-height: 1.3;">
+                        龙虎榜：康强、荣联获资金共振，冰轮提示高位风险
+                    </h2>
+                    
+                </div>
+                
+            </div>
+            
+            <div style="background: rgba(30, 30, 50, 0.5); 
+                        padding: 28px; 
+                        border: 1px solid rgba(255, 255, 255, 0.08);
+                        border-radius: 20px;
+                        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2), 0 1px 0 rgba(255, 255, 255, 0.05) inset;">
+                <div style="background:rgba(30,30,50,.5);padding:24px;border:1px solid rgba(255,255,255,.08);border-radius:20px;box-shadow:0 4px 16px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.04)"><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:720px"><thead><tr style="background:rgba(255,255,255,.035)"><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">股票</th><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">当日表现</th><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">榜单事实</th><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">席位性质与持续性判断</th></tr></thead><tbody><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">康强电子<br><span style="color:#94a3b8">002119</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">+9.98%<br>换手21.71%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">单日涨幅偏离7%：总买3.8130亿、总卖1.2328亿，净买2.5803亿；深股通净买约1.0541亿，机构合计净买3930.67万；国泰海通上海松江区中山东路、平安证券浙江分公司分别净买约7652.51万、6055.50万。</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">北向、机构与活跃游资同向是正面信号，但游资并非必然锁仓，21.71%换手说明筹码交换充分。若次日高开后放量跌破21.10元，应防止短线兑现；只有承接与板块共振同时存在，净买结构才有延续性。</td></tr><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">荣联科技<br><span style="color:#94a3b8">002642</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">+10.02%<br>换手39.17%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">单日榜：总买4.0212亿、总卖2.1993亿，净买1.8219亿；深股通净买约1.1633亿；三个机构席位合计净买5743.33万；国新证券北京分公司买入8003.32万、卖出仅约0.20万。</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">机构与北向净买不能抵消39.17%超高换手背后的分歧。该榜更适合观察次日能否弱转强，而不是把净买直接当成上涨保证。若低开后不能快速收复10.50元附近，或计算机板块继续流出，应按高波动题材处理。</td></tr><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">康芝药业<br><span style="color:#94a3b8">300086</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">+20.09%<br>换手20.36%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">日收盘价涨幅达15%：总买1.1541亿、总卖3971.39万，净买7569.45万；机构净买5844.50万。</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">机构净买占榜单净买比例较高，是质量较好的一点；但20cm涨停后波动会放大，医药也不是当日市场主线。观察5.20—5.30元能否形成承接，若高开低走并跌回5.20元下方，短线资金可能快速撤退。</td></tr><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">*ST建艺<br><span style="color:#94a3b8">002789</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">+6.37%<br>三日榜</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">连续三日涨幅偏离累计20%：总买2148.86万、总卖2170.97万，净卖22.11万。这是三日累计口径，不是12月18日单日净买。</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">榜单多空近乎平衡，不能据此判断主力控盘。盘后重整协议增加事件催化，也增加不确定性；对风险警示股，流动性、信息披露和退市风险优先于技术形态。</td></tr><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">冰轮环境<br><span style="color:#94a3b8">000811</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">-9.99%<br>换手9.12%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">据21世纪经济报道，龙虎榜净卖出2.5776亿元，占总成交12.81%；机构净卖1.5031亿元，榜单北向净卖1.3061亿元。</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">这是高位股负反馈的风险样本。机构、北向与榜单资金共同卖出，说明跌停并非单纯散户恐慌。若下一交易日不能修复流动性与均价，同类高位题材股都应降低追涨优先级。</td></tr></tbody></table></div><p style="margin:14px 0 0;color:#94a3b8;font-size:12px;line-height:1.8">席位金额来自腾讯自选股逐股龙虎榜及21世纪经济报道／证券时报公开统计；同一席位可同时出现在买卖两侧，不能把买卖排行榜逐行重复累加。全市场北向资金净额本次未取得；23只龙虎榜北向标的合计净买3.07亿元，只代表上榜个股，不代表北向对全部A股的净买入。</p></div>
+            </div>
+        </section>
+        </div>
+<div class="mb-10 last:mb-0">
+        <section style="margin-bottom: 32px;">
+            
+            <div style="display: flex; align-items: center; margin-bottom: 20px;">
+                
+                <div style="width: 40px; height: 40px; 
+                            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); 
+                            border-radius: 12px; display: flex; align-items: center; 
+                            justify-content: center; margin-right: 14px; flex-shrink: 0;
+                            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);">
+                    
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="white">
+            <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/>
+        </svg>
+        
+                </div>
+                
+                <div style="flex: 1; min-width: 0;">
+                    <h2 style="font-size: 20px; font-weight: 700; color: #f1f5f9; 
+                               margin: 0; line-height: 1.3;">
+                        非持仓关注：只做价格条件，不做情绪追单
+                    </h2>
+                    
+                </div>
+                
+            </div>
+            
+            <div style="background: rgba(30, 30, 50, 0.5); 
+                        padding: 28px; 
+                        border: 1px solid rgba(255, 255, 255, 0.08);
+                        border-radius: 20px;
+                        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2), 0 1px 0 rgba(255, 255, 255, 0.05) inset;">
+                <div style="background:rgba(30,30,50,.5);padding:24px;border:1px solid rgba(255,255,255,.08);border-radius:20px;box-shadow:0 4px 16px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.04)"><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:720px"><thead><tr style="background:rgba(255,255,255,.035)"><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">标的</th><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">收盘与成交</th><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">逻辑与技术位</th><th style="padding:10px 9px;text-align:left;color:#94a3b8;font-size:12px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap">介入条件、目标价与止损</th></tr></thead><tbody><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">北方华创<br><span style="color:#94a3b8">002371</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">556.58元／+1.66%；成交50.60亿元、换手1.24%</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">MA5/10/20/60约546.85/541.29/540.58/562.26，短期均线转强但60日线仍在上方；支撑549.00、541.10，压力570.95、580.10。</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top"><b>买入参考：</b>不追570.95元上方第一波急拉，优先等回踩546.90—549.00元且30分钟不再创新低；放量跌破541.10元时，以540.80元作为本方案止损参考。<b>条件目标：</b>先看570.95元当日高点，放量站稳再看580.10元。直接高开越过570.95元则放弃追价，等回踩确认。</td></tr><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">中远海控<br><span style="color:#94a3b8">601919</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">17.74元／+2.31%；成交12.29亿元、换手0.56%；主力净流入8043.06万元</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">近期低点17.12元，12月9日高点18.34元；18.05元附近为12月初密集成交区，上方压力18.30—18.34元，近端支撑17.36、17.28元。</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top"><b>买入参考：</b>只在17.36—17.48元回踩企稳，或放量突破18.34元后回踩不破时评估；不在18.30元下方追连续小阳。<b>止损：</b>收盘跌破17.12元，或突破后重新跌回18.05元下方且放量，按失败突破处理。<b>条件目标：</b>18.05元为第一观察位，18.34元为第二目标；突破失败时，不把高股息或低PE当作短线不止损的理由。</td></tr><tr><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">康强电子<br><span style="color:#94a3b8">002119</span></td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">21.92元／+9.98%；成交17.45亿元、换手21.71%；龙虎榜净买2.58亿元</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top">12月10日收盘20.84元，21元附近为短期筹码参考；上方22.48元为10月16日高点，23.80—23.96元为10月上旬成交密集压力区。</td><td style="padding:10px 9px;color:#cbd5e1;font-size:13px;line-height:1.7;border-bottom:1px solid rgba(255,255,255,.055);vertical-align:top"><b>买入参考：</b>次日高开超过5%不追，只观察回踩21.10—21.30元后是否有承接；直接低开并跌破20.84元则取消低吸。<b>止损：</b>20.80元，收盘跌回20.84元下方且次日不能快速收复也应退出。<b>条件目标：</b>22.48元先兑现部分事件交易，23.80—23.96元为第二压力带。以上是交易推演，不是机构盈利预测或保证到达的目标价。</td></tr></tbody></table></div><p style="margin:14px 0 0;color:#94a3b8;font-size:12.5px;line-height:1.8">三只标的分别对应半导体设备、航运红利与电子人气高标。下一交易日最多选择一只出现条件的标的做小仓位试错，单只试错仓位不超过总资金10%，实际止损风险以买入价与止损价之差另算，三只不合并成“必须买一只”的任务；没有回踩或确认信号就保持现金。</p></div>
+            </div>
+        </section>
+        </div>
+<div class="mb-10 last:mb-0">
+        <section style="margin-bottom: 32px;">
+            
+            <div style="display: flex; align-items: center; margin-bottom: 20px;">
+                
+                <div style="width: 40px; height: 40px; 
+                            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); 
+                            border-radius: 12px; display: flex; align-items: center; 
+                            justify-content: center; margin-right: 14px; flex-shrink: 0;
+                            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);">
+                    
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="white">
+            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z"/>
+        </svg>
+        
+                </div>
+                
+                <div style="flex: 1; min-width: 0;">
+                    <h2 style="font-size: 20px; font-weight: 700; color: #f1f5f9; 
+                               margin: 0; line-height: 1.3;">
+                        明日关键预判
+                    </h2>
+                    
+                </div>
+                
+            </div>
+            
+            <div style="background: rgba(30, 30, 50, 0.5); 
+                        padding: 28px; 
+                        border: 1px solid rgba(255, 255, 255, 0.08);
+                        border-radius: 20px;
+                        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2), 0 1px 0 rgba(255, 255, 255, 0.05) inset;">
+                <div style="background: linear-gradient(135deg, rgba(79,70,229,0.15) 0%, rgba(124,58,237,0.1) 100%); padding: 28px; border: 1px solid rgba(139,92,246,0.2); border-radius: 20px; box-shadow: 0 4px 16px rgba(79,70,229,0.15), 0 1px 0 rgba(255,255,255,0.05) inset;"><div style="display: flex; flex-direction: column; gap: 16px;"><div style="background: rgba(30,30,50,0.5); backdrop-filter: blur(10px); border-radius: 16px; padding: 20px; border: 1px solid rgba(255,255,255,0.08);"><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;"><div style="display: flex; align-items: center; gap: 10px;"><span style="font-size: 22px;">📊</span><span style="font-weight: 700; color: #f1f5f9;">指数与市场宽度</span></div><span style="background: linear-gradient(135deg, #6b7280 0%, #475569 100%); color: white; font-size: 12px; font-weight: 700; padding: 6px 14px; border-radius: 20px;">震荡 · 60%</span></div><p style="font-size: 13px; color: #cbd5e1; line-height: 1.7; margin: 0;">上证收红但个股普跌，成交继续小幅收缩。若成交低于1.30万亿元且下跌家数仍超过3500，指数即使抗跌也不视为赚钱效应修复；只有成交回到1.45万亿元以上、上涨家数超过3000，才可提高风险偏好。</p></div><div style="background: rgba(30,30,50,0.5); backdrop-filter: blur(10px); border-radius: 16px; padding: 20px; border: 1px solid rgba(255,255,255,0.08);"><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;"><div style="display: flex; align-items: center; gap: 10px;"><span style="font-size: 22px;">📊</span><span style="font-weight: 700; color: #f1f5f9;">公用事业／社会服务／交通运输</span></div><span style="background: linear-gradient(135deg, #6b7280 0%, #475569 100%); color: white; font-size: 12px; font-weight: 700; padding: 6px 14px; border-radius: 20px;">震荡 · 58%</span></div><p style="font-size: 13px; color: #cbd5e1; line-height: 1.7; margin: 0;">防御轮动与政策催化仍在，但当日已有一致上涨和涨停潮迹象，下一交易日更可能分化。判断标准是主力资金是否继续净流入、龙头是否高开后守住均价，而不是再追一次板块涨幅。</p></div><div style="background: rgba(30,30,50,0.5); backdrop-filter: blur(10px); border-radius: 16px; padding: 20px; border: 1px solid rgba(255,255,255,0.08);"><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;"><div style="display: flex; align-items: center; gap: 10px;"><span style="font-size: 22px;">📊</span><span style="font-weight: 700; color: #f1f5f9;">半导体设备与封测</span></div><span style="background: linear-gradient(135deg, #6b7280 0%, #475569 100%); color: white; font-size: 12px; font-weight: 700; padding: 6px 14px; border-radius: 20px;">震荡 · 56%</span></div><p style="font-size: 13px; color: #cbd5e1; line-height: 1.7; margin: 0;">北方华创相对强势、长电科技仍受均线和资金压制，内部并非全面共振。设备若能放量站稳570.95元，可能带动情绪；封测需先收复55.51元，否则仍按超跌反抽处理。</p></div><div style="background: rgba(30,30,50,0.5); backdrop-filter: blur(10px); border-radius: 16px; padding: 20px; border: 1px solid rgba(255,255,255,0.08);"><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;"><div style="display: flex; align-items: center; gap: 10px;"><span style="font-size: 22px;">📉</span><span style="font-weight: 700; color: #f1f5f9;">算力硬件、通信与计算机</span></div><span style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: white; font-size: 12px; font-weight: 700; padding: 6px 14px; border-radius: 20px;">看跌 · 55%</span></div><p style="font-size: 13px; color: #cbd5e1; line-height: 1.7; margin: 0;">电子、通信、计算机分别净流出59.34亿、57.00亿、38.13亿元，且通信与计算机指数下跌。除非下一交易日净流出显著收窄并出现权重止跌，个股脉冲仍以减仓和兑现为主，不把高标涨停当成板块反转。</p></div></div><div style="margin-top: 20px; text-align: center; font-size: 12px; color: #9ca3af;">⚠️ 预判仅供参考，不构成投资建议</div></div>
+            </div>
+        </section>
+        </div>
+<div class="mb-10 last:mb-0">
+        <section style="margin-bottom: 32px;">
+            
+            <div style="display: flex; align-items: center; margin-bottom: 20px;">
+                
+                <div style="width: 40px; height: 40px; 
+                            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); 
+                            border-radius: 12px; display: flex; align-items: center; 
+                            justify-content: center; margin-right: 14px; flex-shrink: 0;
+                            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);">
+                    
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="white">
+            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z"/>
+        </svg>
+        
+                </div>
+                
+                <div style="flex: 1; min-width: 0;">
+                    <h2 style="font-size: 20px; font-weight: 700; color: #f1f5f9; 
+                               margin: 0; line-height: 1.3;">
+                        🎯 明日操作计划
+                    </h2>
+                    
+                </div>
+                
+            </div>
+            
+            <div style="background: linear-gradient(135deg, rgba(79, 70, 229, 0.15) 0%, rgba(124, 58, 237, 0.1) 100%); 
+                        padding: 28px; 
+                        border: 1px solid rgba(139, 92, 246, 0.2);
+                        border-radius: 20px;
+                        box-shadow: 0 4px 16px rgba(79, 70, 229, 0.15), 0 1px 0 rgba(255, 255, 255, 0.05) inset;">
+                <div style="line-height: 1.8; color: #e2e8f0; font-size: 14px;"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-bottom:18px">
+<div style="background:rgba(59,130,246,.09);border-radius:13px;padding:15px"><b style="color:#93c5fd">仓位基准</b><p style="margin:7px 0 0;color:#cbd5e1;font-size:13px">新增风险预算以总仓位不超过5成为基准；若出现缩量普跌，降至3—4成。这里是风险上限，不是要求在低位一次性卖出全部持仓。</p></div>
+<div style="background:rgba(16,185,129,.08);border-radius:13px;padding:15px"><b style="color:#6ee7b7">修复条件</b><p style="margin:7px 0 0;color:#cbd5e1;font-size:13px">成交≥1.45万亿元、上涨家数≥3000且科技权重收复5日线，才允许新增不超过1成试错仓；指数红盘但下跌家数仍超过3000时不加仓。</p></div>
+<div style="background:rgba(239,68,68,.08);border-radius:13px;padding:15px"><b style="color:#fca5a5">收缩条件</b><p style="margin:7px 0 0;color:#cbd5e1;font-size:13px">成交低于1.30万亿元、下跌家数超过3500，或持仓集中跌破各自第一支撑，优先降低机动仓，保留现金等待下一次确认。</p></div></div>
+<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:680px"><thead><tr style="background:rgba(255,255,255,.04)"><th style="padding:10px;text-align:left;color:#94a3b8">优先级</th><th style="padding:10px;text-align:left;color:#94a3b8">标的／方向</th><th style="padding:10px;text-align:left;color:#94a3b8">条件化动作与价格</th></tr></thead><tbody style="color:#cbd5e1;line-height:1.8">
+<tr><td style="padding:11px 10px;border-bottom:1px solid rgba(255,255,255,.06)">1</td><td style="padding:11px 10px;border-bottom:1px solid rgba(255,255,255,.06)"><b>*ST建艺</b></td><td style="padding:11px 10px;border-bottom:1px solid rgba(255,255,255,.06)">先核对公告、真实股数和风险警示状态。冲高回落跌破7.30元先减交易仓，跌破7.20元继续风险降级；不在7.45—7.50元压力区追涨加仓。</td></tr>
+<tr><td style="padding:11px 10px;border-bottom:1px solid rgba(255,255,255,.06)">2</td><td style="padding:11px 10px;border-bottom:1px solid rgba(255,255,255,.06)"><b>风华高科／长电科技</b></td><td style="padding:11px 10px;border-bottom:1px solid rgba(255,255,255,.06)">风华跌破29.71元、长电跌破54.19元且30分钟不能收回，分别减机动仓；长电54.14元下方不预设补仓。反抽30.37元、55.51元不过，仍以控制仓位为主。</td></tr>
+<tr><td style="padding:11px 10px;border-bottom:1px solid rgba(255,255,255,.06)">3</td><td style="padding:11px 10px;border-bottom:1px solid rgba(255,255,255,.06)"><b>英维克／铜冠铜箔</b></td><td style="padding:11px 10px;border-bottom:1px solid rgba(255,255,255,.06)">英维克看33.60元，铜冠看61.00—61.10元；失守则减仓。反抽压力分别看34.70元、63.10—63.51元，不能站稳不摊低成本。</td></tr>
+<tr><td style="padding:11px 10px;border-bottom:1px solid rgba(255,255,255,.06)">4</td><td style="padding:11px 10px;border-bottom:1px solid rgba(255,255,255,.06)"><b>雅克科技／华海诚科</b></td><td style="padding:11px 10px;border-bottom:1px solid rgba(255,255,255,.06)">雅克83.30元、华海89.58元为第一观察位，跌破后先降机动仓。雅克只有收复85.79—86.43元、华海只有收复91.21元，才暂停弱势假设。</td></tr>
+<tr><td style="padding:11px 10px;border-bottom:1px solid rgba(255,255,255,.06)">5</td><td style="padding:11px 10px;border-bottom:1px solid rgba(255,255,255,.06)"><b>新开仓</b></td><td style="padding:11px 10px;border-bottom:1px solid rgba(255,255,255,.06)">北方华创等546.90—549.00元、中远海控等17.36—17.48元、康强电子等21.10—21.30元的承接条件；不符合就不交易。单只试错≤总资金10%，合计新增≤15%，止损随计划同时设定。</td></tr>
+<tr><td style="padding:11px 10px"><b>禁止动作</b></td><td style="padding:11px 10px"><b>情绪交易</b></td><td style="padding:11px 10px">不在海南、电力、医药一致高开时追第一根急拉；不因跌得多给七只持仓同时补仓；不用龙虎榜净买替代止损；不核对真实成本和可用股数前，不执行旧脚本中的清仓或加仓指令。</td></tr>
+</tbody></table></div><p style="margin:16px 0 0;color:#94a3b8;font-size:12px;line-height:1.8">下一个交易日为20261221（周一）。以上价位均以20261218收盘数据为基准，若周末出现重大公告、除权除息或交易规则变化，应先更新数据再调整方案。</p></div>
+            </div>
+        </section>
+        </div>
+<div class="mb-10 last:mb-0">
+        <section style="margin-bottom: 32px;">
+            
+            <div style="display: flex; align-items: center; margin-bottom: 20px;">
+                
+                <div style="width: 40px; height: 40px; 
+                            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); 
+                            border-radius: 12px; display: flex; align-items: center; 
+                            justify-content: center; margin-right: 14px; flex-shrink: 0;
+                            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);">
+                    
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="white">
+            <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/>
+        </svg>
+        
+                </div>
+                
+                <div style="flex: 1; min-width: 0;">
+                    <h2 style="font-size: 20px; font-weight: 700; color: #f1f5f9; 
+                               margin: 0; line-height: 1.3;">
+                        🌙 晚间重要新闻
+                    </h2>
+                    
+                </div>
+                
+            </div>
+            
+            <div style="background: rgba(30, 30, 50, 0.5); 
+                        padding: 28px; 
+                        border: 1px solid rgba(255, 255, 255, 0.08);
+                        border-radius: 20px;
+                        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2), 0 1px 0 rgba(255, 255, 255, 0.05) inset;">
+                <div style="display: flex; flex-direction: column;">
+        <div style="padding: 14px 16px; 
+                    border-radius: 12px;
+                    background: rgba(255,255,255,0.04);
+                    margin-bottom: 10px;
+                    transition: all 0.2s ease;"
+             onmouseover="this.style.background='rgba(255,255,255,0.08)';"
+             onmouseout="this.style.background='rgba(255,255,255,0.04)';">
+            <div style="display: flex; align-items: flex-start;">
+                <div style="margin-right: 10px;">
+        <span style="display: inline-block; padding: 4px 12px; 
+                    border-radius: 16px; font-size: 11px; font-weight: 700;
+                    background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); color: white;
+                    letter-spacing: 0.3px; text-transform: uppercase;">
+            海南
+        </span>
+        </div>
+                <div style="flex: 1; min-width: 0;">
+                    <div style="font-size: 14px; font-weight: 600; 
+                               color: #374151; line-height: 1.5;">
+                        海南新增20国公民免签入境，六项政策分批实施
+                    </div>
+                    
+            <div style="font-size: 13px; color: #94a3b8; line-height: 1.6; 
+                       margin-top: 8px;">
+                国家移民管理局推出六项支持海南自贸港建设政策：20261218起实施新增20国公民免签入境海南、快捷通关等4项，另外2项自20270201起实施。2026年1—11月海南接待入境游客187.01万人次，同比增长45.2%。这解释了当日旅游、免税、航运的情绪催化，但后续仍需验证客流和消费转化。
+            </div>
+            
+                    
+            <div style="font-size: 12px; color: #9ca3af; margin-top: 6px;">
+                20261218 · 国家移民管理局／新华社／中国证券报
+            </div>
+            
+                </div>
+            </div>
+        </div>
+        
+        <div style="padding: 14px 16px; 
+                    border-radius: 12px;
+                    background: rgba(255,255,255,0.04);
+                    margin-bottom: 10px;
+                    transition: all 0.2s ease;"
+             onmouseover="this.style.background='rgba(255,255,255,0.08)';"
+             onmouseout="this.style.background='rgba(255,255,255,0.04)';">
+            <div style="display: flex; align-items: flex-start;">
+                <div style="margin-right: 10px;">
+        <span style="display: inline-block; padding: 4px 12px; 
+                    border-radius: 16px; font-size: 11px; font-weight: 700;
+                    background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); color: white;
+                    letter-spacing: 0.3px; text-transform: uppercase;">
+            机器人
+        </span>
+        </div>
+                <div style="flex: 1; min-width: 0;">
+                    <div style="font-size: 14px; font-weight: 600; 
+                               color: #374151; line-height: 1.5;">
+                        九部门发布人形机器人产业标准体系建设指南（2026版）
+                    </div>
+                    
+            <div style="font-size: 13px; color: #94a3b8; line-height: 1.6; 
+                       margin-top: 8px;">
+                工信部等九部门提出，到2028年完成至少100项关键标准制定，推动宣贯企事业单位超过200家。标准体系有利于中长期产业化和检测认证，但当日机器人板块高位分歧、北特科技跌停，说明政策利好与短线股价表现不能画等号。
+            </div>
+            
+                    
+            <div style="font-size: 12px; color: #9ca3af; margin-top: 6px;">
+                20261218 · 中国政府网／工业和信息化部
+            </div>
+            
+                </div>
+            </div>
+        </div>
+        
+        <div style="padding: 14px 16px; 
+                    border-radius: 12px;
+                    background: rgba(255,255,255,0.04);
+                    margin-bottom: 10px;
+                    transition: all 0.2s ease;"
+             onmouseover="this.style.background='rgba(255,255,255,0.08)';"
+             onmouseout="this.style.background='rgba(255,255,255,0.04)';">
+            <div style="display: flex; align-items: flex-start;">
+                <div style="margin-right: 10px;">
+        <span style="display: inline-block; padding: 4px 12px; 
+                    border-radius: 16px; font-size: 11px; font-weight: 700;
+                    background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%); color: white;
+                    letter-spacing: 0.3px; text-transform: uppercase;">
+            核技术
+        </span>
+        </div>
+                <div style="flex: 1; min-width: 0;">
+                    <div style="font-size: 14px; font-weight: 600; 
+                               color: #374151; line-height: 1.5;">
+                        十三部门部署核技术应用产业，中广核技提示无未披露重大信息
+                    </div>
+                    
+            <div style="font-size: 13px; color: #94a3b8; line-height: 1.6; 
+                       margin-top: 8px;">
+                十三部门印发核技术应用产业发展指导意见。中广核技当日2连板，收6.88元、上涨10.08%，换手5.57%、成交约3.50亿元；公司异动公告称未发现指导意见涉及应披露未披露重大信息。题材催化与公司实际业绩贡献需要分开评估。
+            </div>
+            
+                    
+            <div style="font-size: 12px; color: #9ca3af; margin-top: 6px;">
+                20261218 · 财联社／公司公告
+            </div>
+            
+                </div>
+            </div>
+        </div>
+        
+        <div style="padding: 14px 16px; 
+                    border-radius: 12px;
+                    background: rgba(255,255,255,0.04);
+                    margin-bottom: 10px;
+                    transition: all 0.2s ease;"
+             onmouseover="this.style.background='rgba(255,255,255,0.08)';"
+             onmouseout="this.style.background='rgba(255,255,255,0.04)';">
+            <div style="display: flex; align-items: flex-start;">
+                <div style="margin-right: 10px;">
+        <span style="display: inline-block; padding: 4px 12px; 
+                    border-radius: 16px; font-size: 11px; font-weight: 700;
+                    background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); color: white;
+                    letter-spacing: 0.3px; text-transform: uppercase;">
+            持仓公告
+        </span>
+        </div>
+                <div style="flex: 1; min-width: 0;">
+                    <div style="font-size: 14px; font-weight: 600; 
+                               color: #374151; line-height: 1.5;">
+                        *ST建艺签署重整投资协议，发行价4.74元/股
+                    </div>
+                    
+            <div style="font-size: 13px; color: #94a3b8; line-height: 1.6; 
+                       margin-top: 8px;">
+                公司盘后公告签署重整投资协议，涉及约1.3169亿股、募资约6.2421亿元，发行价4.74元/股。协议仍需结合重整程序、审批、履约及股本摊薄进一步评估，不能只按重整成功单向解读，更不能据此忽视退市风险。
+            </div>
+            
+                    
+            <div style="font-size: 12px; color: #9ca3af; margin-top: 6px;">
+                20261218盘后 · 公司公告／澎湃新闻
+            </div>
+            
+                </div>
+            </div>
+        </div>
+        
+        <div style="padding: 14px 16px; 
+                    border-radius: 12px;
+                    background: rgba(255,255,255,0.04);
+                    margin-bottom: 10px;
+                    transition: all 0.2s ease;"
+             onmouseover="this.style.background='rgba(255,255,255,0.08)';"
+             onmouseout="this.style.background='rgba(255,255,255,0.04)';">
+            <div style="display: flex; align-items: flex-start;">
+                <div style="margin-right: 10px;">
+        <span style="display: inline-block; padding: 4px 12px; 
+                    border-radius: 16px; font-size: 11px; font-weight: 700;
+                    background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: white;
+                    letter-spacing: 0.3px; text-transform: uppercase;">
+            公告
+        </span>
+        </div>
+                <div style="flex: 1; min-width: 0;">
+                    <div style="font-size: 14px; font-weight: 600; 
+                               color: #374151; line-height: 1.5;">
+                        多家公司披露回购、增持与分红事项
+                    </div>
+                    
+            <div style="font-size: 13px; color: #94a3b8; line-height: 1.6; 
+                       margin-top: 8px;">
+                西高院控股股东拟增持4000万—8000万元，东湖高新拟回购3800万—7600万元，重庆钢铁董事长提议回购7500万—1.5亿元；藏格矿业收到巨龙铜业15.39亿元现金分红。上述事项只作为公告观察样本，仍需区分拟增持／提议回购和已经实施的金额。
+            </div>
+            
+                    
+            <div style="font-size: 12px; color: #9ca3af; margin-top: 6px;">
+                20261218晚间 · 上市公司公告／证券时报
+            </div>
+            
+                </div>
+            </div>
+        </div>
+        </div>
+            </div>
+        </section>
+        </div>
+<div class="mb-10 last:mb-0">
+        <section style="margin-bottom: 32px;">
+            
+            <div style="display: flex; align-items: center; margin-bottom: 20px;">
+                
+                <div style="width: 40px; height: 40px; 
+                            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); 
+                            border-radius: 12px; display: flex; align-items: center; 
+                            justify-content: center; margin-right: 14px; flex-shrink: 0;
+                            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);">
+                    
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="white">
+            <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/>
+        </svg>
+        
+                </div>
+                
+                <div style="flex: 1; min-width: 0;">
+                    <h2 style="font-size: 20px; font-weight: 700; color: #f1f5f9; 
+                               margin: 0; line-height: 1.3;">
+                        五类风险：先考虑退出，再考虑收益
+                    </h2>
+                    
+                </div>
+                
+            </div>
+            
+            <div style="background: rgba(30, 30, 50, 0.5); 
+                        padding: 28px; 
+                        border: 1px solid rgba(255, 255, 255, 0.08);
+                        border-radius: 20px;
+                        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2), 0 1px 0 rgba(255, 255, 255, 0.05) inset;">
+                <div style="display:flex;flex-direction:column;gap:11px"><div style="background:rgba(239,68,68,.075);border-left:3px solid #f87171;border-radius:10px;padding:13px 15px;color:#fecaca;font-size:13px;line-height:1.8"><b>科技资金继续流出：</b>电子、通信、计算机当日主力分别净流出59.34亿、57.00亿、38.13亿元；若下一交易日没有收窄，半导体、封测、材料与液冷方向仍可能承受估值和筹码双重压力。</div><div style="background:rgba(239,68,68,.075);border-left:3px solid #f87171;border-radius:10px;padding:13px 15px;color:#fecaca;font-size:13px;line-height:1.8"><b>高位股负反馈扩散：</b>冰轮环境跌停且机构、榜单北向净卖，北特科技在机器人政策利好日跌停；一旦高标连续放量长阴，题材股止损滑点会明显增加。</div><div style="background:rgba(239,68,68,.075);border-left:3px solid #f87171;border-radius:10px;padding:13px 15px;color:#fecaca;font-size:13px;line-height:1.8"><b>*ST建艺事件与退市风险：</b>重整协议不等于最终实施，4.74元/股的发行价格、股份增加、后续履约和退市监管均可能影响价值；小成交额还可能导致无法按理想价格退出。</div><div style="background:rgba(239,68,68,.075);border-left:3px solid #f87171;border-radius:10px;padding:13px 15px;color:#fecaca;font-size:13px;line-height:1.8"><b>政策交易见光死：</b>海南与机器人均有明确政策信息，但当日板块内部已分化，部分措施在2027年2月才实施。若次日一致高开后量能不继，追涨资金可能先承担兑现压力。</div><div style="background:rgba(239,68,68,.075);border-left:3px solid #f87171;border-radius:10px;padding:13px 15px;color:#fecaca;font-size:13px;line-height:1.8"><b>周末外盘与消息面缺口：</b>下一交易日间隔周末，海外市场、政策及公司公告可能改变开盘价格。本报告无法提前反映这些新信息，若大幅低开或公告变化，应重新计算支撑与风险预算，不机械执行旧价位。</div></div>
+            </div>
+        </section>
+        </div>
+<div class="mb-10 last:mb-0">
+        <section style="margin-bottom: 32px;">
+            
+            <div style="display: flex; align-items: center; margin-bottom: 20px;">
+                
+                <div style="width: 40px; height: 40px; 
+                            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); 
+                            border-radius: 12px; display: flex; align-items: center; 
+                            justify-content: center; margin-right: 14px; flex-shrink: 0;
+                            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);">
+                    
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="white">
+            <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/>
+        </svg>
+        
+                </div>
+                
+                <div style="flex: 1; min-width: 0;">
+                    <h2 style="font-size: 20px; font-weight: 700; color: #f1f5f9; 
+                               margin: 0; line-height: 1.3;">
+                        数据来源、口径与免责声明
+                    </h2>
+                    
+                </div>
+                
+            </div>
+            
+            <div style="background: rgba(30, 30, 50, 0.5); 
+                        padding: 28px; 
+                        border: 1px solid rgba(255, 255, 255, 0.08);
+                        border-radius: 20px;
+                        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2), 0 1px 0 rgba(255, 255, 255, 0.05) inset;">
+                <div style="background:rgba(30,30,50,.5);padding:24px;border:1px solid rgba(255,255,255,.08);border-radius:20px;box-shadow:0 4px 16px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.04)"><div style="color:#94a3b8;font-size:12px;line-height:1.95"><p><b style="color:#cbd5e1">行情与技术：</b>腾讯自选股／腾讯前复权K线，Stockdata日K；截至20261218收盘。腾讯行情amount字段经成交量、成交额及龙虎榜成交额交叉核验，按“万元”换算为亿元；个别技术指标由日K重算并已注明。</p><p><b style="color:#cbd5e1">市场与板块：</b>20261218 17:30市场数据快照（Wind／大智慧VIP宽度统计）、粤开证券日报所引Wind行业涨跌、证券时报·数据宝行业及个股资金、腾讯自选股板块分类。不同分类和资金口径不混合计算。</p><p><b style="color:#cbd5e1">龙虎榜与新闻：</b>腾讯自选股逐股龙虎榜、21世纪经济报道、证券时报，以及中国政府网、工信部、国家移民管理局、新华社、上市公司公告等公开来源。无明确20261218日期的历史LhbInfos未当作当日榜单。</p><p><b style="color:#fbbf24">未取得的数据：</b>全市场北向资金当日净买入额、完整交易所涨幅榜／跌幅榜、部分个股同日收盘价。报告已分别标注替代口径或留空，不用榜单北向、历史上榜记录或估算值填补。</p><p style="margin-top:14px;color:#cbd5e1">仅供研究复盘、理论学习和理论练习使用，不构成投资建议，不能作为投资依据或收益承诺。股市有风险，投资需谨慎；所有买卖价格均为条件化复盘方案，执行前须核对真实账户、公告、行情与交易规则。</p></div></div>
+            </div>
+        </section>
+        </div>
+<div class="mb-10 last:mb-0"><script>function toggleMobileMenu(){const m=document.getElementById("mobileMenu");if(m){m.classList.toggle("show");}}</script></div>
+        </div>
+        
+        <footer style="max-width: 64rem; margin: 40px auto 0; 
+                     padding: 32px 24px;
+                     border-top: 1px solid rgba(0, 0, 0, 0.06);">
+            <div style="text-align: center; color: #9ca3af; font-size: 13px; line-height: 1.8;">
+                <div style="margin-bottom: 8px;">
+                    <span style="background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); 
+                               -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+                               font-weight: 700; font-size: 16px;">投资研究中心</span>
+                </div>
+                <div>AI驱动 · 数据驱动 · 价值投资</div>
+                <div style="margin-top: 8px; font-size: 12px;">
+                    投资有风险，入市需谨慎。本报告仅供参考，不构成投资建议。
+                </div>
+            </div>
+        </footer>
+        
+
+<script>
+// 入场动画 - 滚动时触发
+document.addEventListener('DOMContentLoaded', function() {
+    const observer = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                entry.target.classList.add('visible');
+            }
+        });
+    }, {
+        threshold: 0.1,
+        rootMargin: '0px 0px -50px 0px'
+    });
+    
+    // 观察所有带fade-in-up类的元素
+    document.querySelectorAll('.fade-in-up').forEach(el => {
+        observer.observe(el);
+    });
+});
+
+// 数字滚动动画
+function animateNumber(element, target, duration = 1500) {
+    const start = 0;
+    const startTime = performance.now();
+    
+    function update(currentTime) {
+        const elapsed = currentTime - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        
+        // 缓动函数 - easeOutExpo
+        const easeProgress = progress === 1 ? 1 : 1 - Math.pow(2, -10 * progress);
+        const current = Math.floor(start + (target - start) * easeProgress);
+        
+        element.textContent = current.toLocaleString();
+        
+        if (progress < 1) {
+            requestAnimationFrame(update);
+        }
+    }
+    
+    requestAnimationFrame(update);
+}
+
+// 折叠面板切换
+function toggleCollapse(id) {
+    const content = document.getElementById('collapse-' + id);
+    const arrow = document.getElementById('collapse-arrow-' + id);
+    
+    if (content.classList.contains('open')) {
+        content.classList.remove('open');
+        arrow.classList.remove('open');
+    } else {
+        content.classList.add('open');
+        arrow.classList.add('open');
+    }
+}
+</script>
+
+</body>
+</html>
