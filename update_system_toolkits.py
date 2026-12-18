@@ -78,13 +78,13 @@ def update_topic_picker():
         return False
 
 def update_portfolio_dashboard():
-    """更新持仓智能预警仪表盘 - Pro版"""
-    from generators.portfolio_dashboard_pro import PortfolioDashboardProGenerator
+    """更新持仓智能预警仪表盘 - V4数据完整性适配版（复用Pro页面体系）"""
+    from v4.portfolio_dashboard_integrity import SafePortfolioDashboardGenerator
     
     print("💼 更新持仓智能预警仪表盘...")
     try:
         data_path = os.path.join(DATA_DIR, 'portfolio.json')
-        generator = PortfolioDashboardProGenerator(data_path=data_path)
+        generator = SafePortfolioDashboardGenerator(data_path=data_path)
         output_path = os.path.join(DOCS_DIR, 'portfolio_dashboard', 'index.html')
         result = generator.publish(output_path)
         print(f"   ✅ 更新完成")
