@@ -137,6 +137,61 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
             f'text-sm leading-relaxed">{esc(text)}</div>'
         )
 
+    def add_global_market(self):
+        """只使用 clean_global_market 清洗后的目标日数据，避免父类重读原始缓存。"""
+        data = self.global_market if isinstance(self.global_market, dict) else {}
+        indices = [x for x in data.get("indices", []) if x.get("region") != "大宗商品"]
+        commodities = data.get("commodities", []) if isinstance(data.get("commodities"), list) else []
+        tech = data.get("tech_stocks", []) if isinstance(data.get("tech_stocks"), list) else []
+
+        def pct_text(item):
+            value = finite_number(item.get("change_pct"))
+            return "暂缺" if value is None else f"{value:+.2f}%"
+
+        def color(item):
+            value = finite_number(item.get("change_pct"))
+            if value is None:
+                return "text-white/55"
+            return "text-red-400" if value >= 0 else "text-green-400"
+
+        parts = []
+        if indices:
+            cards = []
+            for item in indices:
+                price = finite_number(item.get("price"), positive=True)
+                price_text = f"{price:,.2f}" if price is not None else "暂缺"
+                cards.append(f'''<div class="bg-white/5 border border-white/10 rounded-lg p-3 text-center">
+                  <div class="text-xs text-white/60 mb-1">{esc(item.get("name", "未知"))}</div>
+                  <div class="text-base font-bold {color(item)}">{pct_text(item)}</div>
+                  <div class="text-xs text-white/40 mt-1">{price_text}</div></div>''')
+            parts.append('<div class="grid grid-cols-2 md:grid-cols-4 gap-3">' + "".join(cards) + "</div>")
+        else:
+            parts.append(self._info_box("隔夜全球指数暂缺：未取得目标日可核验有效收盘数据，不以0或旧值补齐。", tone="yellow"))
+
+        if commodities:
+            rows = []
+            for item in commodities:
+                rows.append(f'''<div class="flex items-center justify-between py-2 border-b border-white/5 last:border-0">
+                  <span class="text-sm text-white/70">{esc(item.get("name", "商品"))}</span>
+                  <span class="text-sm font-semibold {color(item)}">{pct_text(item)}</span></div>''')
+            parts.append('<div class="mt-4"><div class="text-white font-semibold mb-2">🛢️ 大宗商品</div>' + "".join(rows) + "</div>")
+
+        if tech:
+            cards = []
+            for item in tech[:10]:
+                price = finite_number(item.get("price"), positive=True)
+                price_text = f"{price:,.2f}" if price is not None else "暂缺"
+                cards.append(f'''<div class="bg-white/5 rounded-lg p-3 border border-white/5">
+                  <div class="flex items-center justify-between mb-1"><span class="text-sm font-medium text-white/90">{esc(item.get("name", ""))}</span>
+                  <span class="text-xs {color(item)}">{pct_text(item)}</span></div>
+                  <div class="text-xs text-white/40">{price_text}</div></div>''')
+            parts.append('<div class="mt-4"><div class="text-white font-semibold mb-2">💹 美股核心科技股</div><div class="grid grid-cols-2 md:grid-cols-5 gap-2">' + "".join(cards) + "</div></div>")
+
+        actual_date = str(data.get("date") or data.get("update_time") or "")[:10]
+        if actual_date:
+            parts.append(f'<div class="mt-3 text-[11px] text-white/35">外盘缓存日期：{esc(actual_date)}；仅展示价格与涨跌幅，不延伸未经逐条核验的事件解释。</div>')
+        self.add_section("隔夜全球市场", "".join(parts), "🌍")
+
     def add_market_overview(self):
         super().add_market_overview()
         md = self.market_data.get("market_data", {})
@@ -296,7 +351,7 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
             )
             return note + content
 
-        self._replace_section("题材动态", transform)
+        self._replace_section("核心题材动态", transform)
 
     def _generate_scenarios(self, us_analysis):
         has_sh = any(
@@ -358,14 +413,25 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
     def _build_holdings_strategy(self, us=None):
         strategies = super()._build_holdings_strategy(us)
         for row in strategies:
-            if "ST建艺" in str(row.get("name", "")):
+            name = str(row.get("name", ""))
+            if finite_number(row.get("profit_pct")) is not None and row["profit_pct"] <= -40:
                 row.update({
-                    "priority": "风险优先",
+                    "priority": "成本待核对",
+                    "priority_color": "yellow",
+                    "action": "先核对成本口径",
+                    "action_detail": "快照成本与现价差异超过40%，未排除除权/复权或历史成本口径问题；不按“大幅浮亏”自动生成减仓指令。请先核对券商真实成本、可用仓位与最新公告。",
+                })
+            if "ST建艺" in name:
+                row.update({
+                    "priority": "ST风险优先",
                     "priority_color": "red",
                     "action": "ST风控优先",
                     "action_detail": "不沿用旧固定止损价；核对最新公告/流动性，反弹降仓，破位严格执行纪律。",
                 })
         return strategies
+
+    def _one_line_command(self, themes, holdings):
+        return "先核对券商真实成本与最新公告；高开不追、破位不硬扛，机动仓按真实量能分批处理。"
 
     def add_battle_plan(self):
         super().add_battle_plan()
@@ -458,6 +524,10 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
     def _postprocess_sections(self):
         # 持仓卡片：旧风险条/空建议不能伪装成当日诊断。
         def holdings_transform(content: str) -> str:
+            snapshot = self.integrity_market_meta.get("snapshot_date") or "最近有效收盘"
+            if snapshot and snapshot != "最近有效收盘":
+                short_date = snapshot[5:]
+                content = re.sub(r"今日 (?=[+\-]?\d)", f"{short_date} ", content)
             content = content.replace(
                 '<div class="text-sm text-white/80 leading-relaxed"></div>',
                 '<div class="text-sm text-white/50 leading-relaxed">暂无经核验的当日个股操作建议；请结合最新公告、真实成本与作战计划风控纪律。</div>',
@@ -469,7 +539,7 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
                 content = re.sub(r">[-+]?100\.0%<", ">盈亏暂缺<", content, count=0)
             content += (
                 '<div class="mt-3 text-xs text-white/40">成本、现价与盈亏来自最近可用持仓快照，'
-                '未与券商账户实时核对；风险条已统一标为待校准，不代表实时止损结论。</div>'
+                '未与券商账户实时核对；风险条已统一标为待校准，不代表实时止损结论。若成本与现价差异较大，先排除除权/复权因素，不按未核对盈亏自动生成减仓指令。</div>'
             )
             return content
 

@@ -302,7 +302,12 @@ def clean_global_market(raw: dict[str, Any] | None, target_day: str) -> tuple[di
             continue
         price = finite_number(item.get("price"), positive=True)
         pct = finite_number(item.get("change_pct"))
+        change = finite_number(item.get("change"))
+        open_price = finite_number(item.get("open"))
         if price is None:
+            continue
+        # 外盘缓存中 open=0、change=0、pct=0 是采集失败占位，不展示为“持平”。
+        if pct == 0 and change in (None, 0) and not open_price:
             continue
         row = dict(item)
         row["price"] = price
@@ -378,7 +383,7 @@ def missing_market_items(market: dict[str, Any], global_data: dict[str, Any]) ->
     if not market.get("sectors_cold"):
         missing.append("弱势板块")
     globals_names = {row.get("name") for row in global_data.get("indices", [])}
-    for name in ["道琼斯", "纳斯达克", "标普500", "富时100", "德国DAX", "法国CAC40", "日经225", "韩国KOSPI"]:
+    for name in ["道琼斯", "纳斯达克", "标普500", "恒生指数", "富时100", "德国DAX", "法国CAC40", "日经225", "韩国KOSPI"]:
         if name not in globals_names and not any(name in str(n) for n in globals_names):
             missing.append(f"全球指数 {name}")
     commodity_names = []

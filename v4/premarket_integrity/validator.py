@@ -52,7 +52,7 @@ def validate_sections(generator, audit: dict[str, Any]) -> list[str]:
             errors.append(f"缺少必要章节: {title}")
     if "韭研公社热门话题" in sections:
         errors.append("仍包含无真实来源的韭研模拟热门榜")
-    if "近期催化：" in sections.get("题材动态", ""):
+    if "近期催化：" in sections.get("核心题材动态", ""):
         errors.append("题材动态仍含无逐条来源的近期催化事实句")
 
     holdings_text = strip_tags(sections.get("持仓跟踪", "") + sections.get("🎯 今日作战计划", ""))
