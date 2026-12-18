@@ -1,0 +1,558 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""基于现有 Pro 生成器的盘前完整性适配子类。
+
+不重写整页模板：复用父类头部、导航、章节卡片、持仓与作战计划布局，
+仅替换不可信数据入口、新闻/催化/热门榜和需要纠正的固定措辞。
+"""
+from __future__ import annotations
+
+import html
+import json
+import re
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from .market_data import (
+    EXPECTED_HOLDINGS,
+    clean_global_market,
+    finite_number,
+    missing_market_items,
+    select_market_snapshot,
+    select_portfolio,
+)
+from .news_collector import BANNED_NEWS, collect_news
+
+PROJECT_DIR = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(PROJECT_DIR / "v3"))
+
+from generators.daily_pro import DailyReportProGenerator  # noqa: E402
+
+
+def esc(value: Any) -> str:
+    return html.escape(str(value if value is not None else ""), quote=True)
+
+
+def _fmt_pct(value: Any, suffix: str = "%") -> str:
+    number = finite_number(value)
+    if number is None:
+        return "暂缺"
+    return f"{number:+.2f}{suffix}"
+
+
+class IntegrityPremarketGenerator(DailyReportProGenerator):
+    def __init__(
+        self,
+        *,
+        target_dt: datetime,
+        market: dict[str, Any],
+        market_meta: dict[str, Any],
+        portfolio: list[dict[str, Any]],
+        portfolio_date: str | None,
+        global_data: dict[str, Any],
+        global_warnings: list[str],
+        data_dir: str,
+    ):
+        self.target_dt = target_dt
+        self.integrity_market = market
+        self.integrity_market_meta = market_meta
+        self.integrity_portfolio_date = portfolio_date
+        self.integrity_global_warnings = global_warnings
+        self.integrity_gaps: list[str] = []
+        self.news_grouped: dict[str, list[dict[str, Any]]] = {}
+        self.news_selected: list[dict[str, Any]] = []
+        self.news_meta: dict[str, Any] = {}
+        weekday = "星期" + "一二三四五六日"[target_dt.weekday()]
+        super().__init__(
+            date_str=target_dt.strftime("%Y-%m-%d"),
+            weekday=weekday,
+            subtitle=f"{target_dt:%Y-%m-%d} {weekday} · 盘前数据核验修正版",
+            data_dir=data_dir,
+        )
+        # 父类 _load_data 完成后，立即用核验快照替换不可信数据。
+        self.market_data = market
+        self.hot_sectors = market.get("sectors_hot", [])
+        self.cold_sectors = market.get("sectors_cold", [])
+        self.portfolio = {"stocks": portfolio, "portfolio": {"data_date": portfolio_date}}
+        self.global_market = global_data
+        self.global_data = global_data
+        self.indices = self._build_indices(market.get("indices", []))
+
+    @staticmethod
+    def _build_indices(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        by_name = {row["name"]: row for row in rows}
+        result = []
+        for name in ["上证指数", "深证成指", "创业板指", "科创50"]:
+            row = by_name.get(name)
+            if row:
+                result.append({
+                    "name": name,
+                    "price": row["price"],
+                    "change_pct": row.get("change_pct"),
+                    "change_pct_str": _fmt_pct(row.get("change_pct")),
+                    "up": (finite_number(row.get("change_pct")) or 0) >= 0,
+                })
+            else:
+                result.append({
+                    "name": name,
+                    "price": "暂缺",
+                    "change_pct": None,
+                    "change_pct_str": "数据暂缺",
+                })
+        return result
+
+    def build_standard_report(self):
+        self.add_global_market()
+        self.add_market_overview()
+        self.add_important_news()
+        self.add_sector_analysis()
+        self.add_today_catalysts()
+        self.add_topic_dynamics()
+        self.add_topic_deep_dive()
+        self.add_skill_enhanced_section()
+        # 无真实韭研接口，禁用模拟热门话题。
+        self.add_holdings_tracking()
+        self.add_battle_plan()
+        self.add_risk_warning()
+        self.add_integrity_notes()
+        self._postprocess_sections()
+        return self
+
+    def _replace_section(self, title: str, transform) -> None:
+        for section in self._sections:
+            if section["title"] == title:
+                section["content"] = transform(section["content"])
+                return
+
+    @staticmethod
+    def _info_box(text: str, *, tone: str = "blue") -> str:
+        colors = {
+            "blue": "bg-blue-500/10 border-blue-500/25 text-blue-200/80",
+            "yellow": "bg-yellow-500/10 border-yellow-500/25 text-yellow-100/75",
+        }
+        return (
+            f'<div class="{colors.get(tone, colors["blue"])} border rounded-xl p-4 '
+            f'text-sm leading-relaxed">{esc(text)}</div>'
+        )
+
+    def add_market_overview(self):
+        super().add_market_overview()
+        md = self.market_data.get("market_data", {})
+        snapshot = self.integrity_market_meta.get("snapshot_date") or "日期未知"
+        source = md.get("source") or self.integrity_market_meta.get("source") or "未获得来源"
+        note = (
+            f'盘前口径：A股指数与个股为 {esc(snapshot)} 收盘/最近有效快照，不是目标日盘中实时行情。'
+            f'成交额、涨跌家数来源：{esc(source)}。'
+        )
+        if not self.market_data.get("sentiment"):
+            note += " 未获得可核验情绪模型数据，情绪温度标为暂缺。"
+
+        def transform(content: str) -> str:
+            if not self.market_data.get("sentiment"):
+                pattern = re.compile(
+                    r'(<div class="text-3xl font-black [^"]*leading-none">\s*)'
+                    r'[-+]?\d+(?:\.\d+)?(\s*</div>\s*'
+                    r'<div class="text-sm font-semibold [^"]*mt-2">\s*)[^<]+(\s*</div>)',
+                    re.S,
+                )
+                content, _ = pattern.subn(r"\1暂缺\2数据不足\3", content, count=1)
+                content = content.replace("width: 50%", "width: 0%", 1)
+            return content + f'<div class="mt-4 text-xs text-white/45 leading-relaxed">{note}</div>'
+
+        self._replace_section("市场总览", transform)
+
+    def add_important_news(self):
+        categories = [
+            ("政策", "📋"), ("宏观", "📊"), ("市场", "📈"), ("行业", "🏭"),
+            ("公司", "🏢"), ("科技", "💻"), ("金融", "💹"), ("周期", "⛏️"),
+        ]
+        nonempty = [name for name, _ in categories if self.news_grouped.get(name)]
+        first = nonempty[0] if nonempty else "政策"
+        tabs = []
+        panels = []
+        for index, (name, icon) in enumerate(categories):
+            active = name == first
+            tabs.append(
+                f'<button type="button" class="integrity-news-tab{" active" if active else ""}" '
+                f'onclick="switchIntegrityNewsTab({index})">{icon} {esc(name)}</button>'
+            )
+            items = self.news_grouped.get(name, [])
+            if items:
+                rows = []
+                for news in items:
+                    summary = news.get("summary", "")
+                    if len(summary) > 240:
+                        summary = summary[:237] + "…（完整原文见链接）"
+                    summary_html = (
+                        f'<div class="text-xs text-white/55 leading-relaxed mt-1">{esc(summary)}</div>'
+                        if summary and summary != news.get("title") else ""
+                    )
+                    rows.append(f'''
+                    <div class="py-3 border-b border-white/10 last:border-0">
+                      <div class="text-sm text-white/90 leading-relaxed">
+                        <a href="{esc(news['url'])}" target="_blank" rel="noopener" class="hover:text-blue-300">
+                          {esc(news['title'])}
+                        </a>
+                      </div>
+                      {summary_html}
+                      <div class="text-[11px] text-white/40 mt-1.5">
+                        来源：{esc(news['source'])} · 发布时间：{esc(news['published_at'])} ·
+                        <a href="{esc(news['url'])}" target="_blank" rel="noopener" class="text-blue-300/70 hover:text-blue-300">查看原文/直播条目</a>
+                      </div>
+                    </div>''')
+                body = "".join(rows)
+            else:
+                body = '<div class="py-6 text-center text-sm text-white/40">本分类在采集时间窗内暂无符合筛选条件的真实新闻，未使用示例补位。</div>'
+            panels.append(
+                f'<div class="integrity-news-panel" id="integrity-news-panel-{index}" '
+                f'style="display:{"block" if active else "none"}">{body}</div>'
+            )
+
+        content = f'''
+        <style>
+        .integrity-news-tabs {{ display:flex; gap:6px; padding:4px; background:rgba(255,255,255,.05);
+          border-radius:12px; overflow-x:auto; margin-bottom:14px; }}
+        .integrity-news-tab {{ background:transparent; color:rgba(255,255,255,.52); border:0;
+          padding:8px 15px; border-radius:10px; font-size:13px; font-weight:600; white-space:nowrap; cursor:pointer; }}
+        .integrity-news-tab.active {{ background:linear-gradient(135deg,rgba(59,130,246,.3),rgba(147,51,234,.3));
+          color:#93c5fd; }}
+        </style>
+        <div class="text-xs text-white/45 mb-3">
+          采集窗口：{esc(self.news_meta.get('window_start'))} 至 {esc(self.news_meta.get('window_end'))}；
+          共保留 {len(self.news_selected)} 条。每条均显示来源与原始发布时间，标题/摘要仅做原文清洗与截断。
+        </div>
+        <div class="integrity-news-tabs">{''.join(tabs)}</div>
+        {''.join(panels)}
+        <script>
+        function switchIntegrityNewsTab(index) {{
+          document.querySelectorAll('.integrity-news-tab').forEach(function(btn, i) {{
+            btn.classList.toggle('active', i === index);
+          }});
+          document.querySelectorAll('.integrity-news-panel').forEach(function(panel, i) {{
+            panel.style.display = i === index ? 'block' : 'none';
+          }});
+        }}
+        </script>
+        '''
+        self.add_section("重要新闻汇总", content, "📰")
+
+    def add_today_catalysts(self):
+        path = PROJECT_DIR / "data" / "premarket_news" / f"catalysts_{self.target_dt:%Y-%m-%d}.json"
+        raw = []
+        if path.exists():
+            try:
+                payload = json.loads(path.read_text(encoding="utf-8"))
+                raw = payload.get("events", payload if isinstance(payload, list) else [])
+            except Exception:
+                raw = []
+        valid = []
+        for event in raw:
+            if not isinstance(event, dict):
+                continue
+            required = ["date", "event", "related", "source", "url", "published_at"]
+            if any(not str(event.get(key, "")).strip() for key in required):
+                continue
+            if event["event"] in BANNED_NEWS:
+                continue
+            valid.append(event)
+        if not valid:
+            content = self._info_box(
+                "今日重大催化剂暂缺：未获得可核验、带原始来源与发布时间的未来48小时财经日历/事件。"
+                "已移除无来源的固定利率决议等示例，不做日期猜测；请以央行、统计局、交易所及公司公告为准。",
+                tone="yellow",
+            )
+        else:
+            rows = []
+            for event in valid[:12]:
+                rows.append(f'''
+                <div class="py-3 border-b border-white/10 last:border-0">
+                  <div class="text-xs text-white/45">{esc(event['date'])} · {esc(event.get('impact', '待定'))}影响</div>
+                  <div class="text-sm text-white/90 font-semibold mt-1">{esc(event['event'])}</div>
+                  <div class="text-xs text-white/50 mt-1">相关题材：{esc(event['related'])}</div>
+                  <div class="text-[11px] text-white/40 mt-1">来源：{esc(event['source'])} · {esc(event['published_at'])} ·
+                    <a class="text-blue-300/70" href="{esc(event['url'])}" target="_blank" rel="noopener">原文链接</a></div>
+                </div>''')
+            content = '<div class="space-y-1">' + "".join(rows) + "</div>"
+        self.add_section("今日重大催化剂", content, "⚡")
+
+    def add_jiuyan_hot_topics(self):
+        return None
+
+    def add_topic_dynamics(self):
+        super().add_topic_dynamics()
+
+        def transform(content: str) -> str:
+            note = (
+                '<div class="mb-3 text-xs text-white/45">说明：以下为既有题材库的研究框架与规则评分，'
+                '不是实时新闻或当日新增催化；未能追溯来源/日期的催化事件已不纳入本版。</div>'
+            )
+            return note + content
+
+        self._replace_section("题材动态", transform)
+
+    def _generate_scenarios(self, us_analysis):
+        has_sh = any(
+            "上证" in str(row.get("name", "")) and finite_number(row.get("price"), positive=True)
+            for row in self.market_data.get("indices", [])
+        )
+        if has_sh:
+            return super()._generate_scenarios(us_analysis)
+        return [
+            {"name": "乐观:放量上攻", "prob": "暂缺", "color": "red",
+             "desc": "上证有效点位暂缺，不设置虚构压力位；需开盘后以真实量价确认承接。",
+             "trigger": "缺少可信历史成交额与指数快照，不设固定金额阈值。",
+             "action": "不追高，待真实数据恢复后再评估。"},
+            {"name": "中性:震荡分化", "prob": "暂缺", "color": "yellow",
+             "desc": "指数点位暂缺，不设置虚构区间；板块轮动与量能以盘中真实数据为准。",
+             "trigger": "暂缺。",
+             "action": "控制机动仓，等待方向确认。"},
+            {"name": "悲观:冲高回落", "prob": "暂缺", "color": "green",
+             "desc": "指数点位与支撑暂缺，不设置虚构跌破位。",
+             "trigger": "以盘中真实回落幅度和量能判断，不沿用固定阈值。",
+             "action": "严格执行个股止损纪律，不补跌。"},
+        ]
+
+    def _generate_key_events(self):
+        return [{
+            "time": "暂缺",
+            "event": "未获得可核验的未来48小时财经日历",
+            "direction": "观察",
+            "impact": "不使用固定事件示例；事件日期与影响以正式公告为准。",
+        }]
+
+    def _generate_risks(self):
+        risks = [{
+            "level": "中",
+            "color": "yellow",
+            "title": "市场波动与数据缺口风险",
+            "trigger": "指数/成交额/涨跌家数未全部取得可信收盘数据，或开盘后量能与承接明显弱于预期。",
+            "action": "不依据缺失数值做确定性判断；开盘后以真实量价更新，严格执行个股止损纪律。",
+        }]
+        names = {str(stock.get("name", "")) for stock in self.portfolio.get("stocks", [])}
+        if "*ST建艺" in names or "ST建艺" in "".join(names):
+            risks.append({
+                "level": "高",
+                "color": "red",
+                "title": "*ST建艺特别风险",
+                "trigger": "ST标的存在公告、退市风险警示、涨跌停与流动性约束；旧模板中的固定止损价未获当前数据验证。",
+                "action": "先核对最新公告与交易状态，不沿用旧固定止损价；反弹优先降低不确定仓位，破位或流动性恶化时严格执行纪律。",
+            })
+        if any(row.get("change_pct") is None for row in self.market_data.get("indices", [])):
+            risks.append({
+                "level": "中",
+                "color": "blue",
+                "title": "指数涨跌暂缺",
+                "trigger": "仅取得有效点位但未取得可信涨跌幅，不能据此推断市场强弱。",
+                "action": "等待正式收盘数据或行情终端确认，禁止把暂缺当作0%。",
+            })
+        return risks
+
+    def _build_holdings_strategy(self, us=None):
+        strategies = super()._build_holdings_strategy(us)
+        for row in strategies:
+            if "ST建艺" in str(row.get("name", "")):
+                row.update({
+                    "priority": "风险优先",
+                    "priority_color": "red",
+                    "action": "ST风控优先",
+                    "action_detail": "不沿用旧固定止损价；核对最新公告/流动性，反弹降仓，破位严格执行纪律。",
+                })
+        return strategies
+
+    def add_battle_plan(self):
+        super().add_battle_plan()
+
+        def transform(content: str) -> str:
+            content = content.replace(
+                '<div class="text-2xl font-black text-yellow-400">6成</div>'
+                '<div class="text-[10px] text-white/40">不追高，等回踩</div>',
+                '<div class="text-2xl font-black text-yellow-400">6成*</div>'
+                '<div class="text-[10px] text-white/40">*模板风控参考，非真实仓位测算</div>',
+            )
+            content = content.replace(
+                "14:30防CPI避险；21:30 CPI公布",
+                "14:30观察尾盘承接与涨跌家数；未核验的CPI/会议时间不写入",
+            )
+            # 缺失价格导致的 0.00/-100/S:0 等仅是计算占位，不能展示。
+            missing_names = {
+                stock.get("name") for stock in self.portfolio.get("stocks", [])
+                if stock.get("_price_missing")
+            }
+            if missing_names:
+                content = content.replace("¥0.00", "¥暂缺")
+                content = content.replace(">-100.0%<", ">暂缺<")
+                content = re.sub(r"S:0/0", "S:暂缺", content)
+                content = re.sub(r"R:0/0", "R:暂缺", content)
+            if not self.global_market.get("indices"):
+                content = re.sub(
+                    r'(<div class="text-center"><div class="text-white/50 text-xs mb-1">外盘情绪</div>'
+                    r'<div class="text-2xl font-black text-red-400">)[^<]+(</div>'
+                    r'<div class="text-\[10px\] text-white/40">)[^<]*(</div></div>)',
+                    r"\1数据暂缺\2未取得目标日有效外盘；不按0%计算\3",
+                    content,
+                )
+            content += (
+                '<div class="mt-3 text-[10px] text-white/40">'
+                '作战计划中的支撑/压力、情景概率与评级均为规则模型输出，不是已发生事实或收益承诺；'
+                '持仓盈亏仅按快照成本与昨收计算，旧过期文字建议已隐藏。'
+                '</div>'
+            )
+            return content
+
+        self._replace_section("🎯 今日作战计划", transform)
+
+    def add_risk_warning(self):
+        # 使用与风险提示章节一致的卡片样式，但内容只来自当前数据与已知持仓风险。
+        risks = self._generate_risks()
+        colors = {
+            "高": ("bg-red-500/20", "text-red-400", "border-red-500/30"),
+            "中": ("bg-yellow-500/20", "text-yellow-400", "border-yellow-500/30"),
+            "低": ("bg-green-500/20", "text-green-400", "border-green-500/30"),
+        }
+        cards = []
+        for risk in risks:
+            level = risk.get("level", "中")
+            bg, text, border = colors.get(level, colors["中"])
+            cards.append(f'''
+            <div class="{bg} {border} border rounded-xl p-4">
+              <div class="flex items-center gap-2 mb-2">
+                <span>⚠️</span><span class="text-white font-semibold">{esc(risk['title'])}</span>
+                <span class="ml-auto text-xs font-bold {text} px-2 py-0.5 rounded-full bg-white/10">{esc(level)}风险</span>
+              </div>
+              <p class="text-sm text-white/60 m-0">{esc(risk.get('trigger'))} {esc(risk.get('action'))}</p>
+            </div>''')
+        self.add_section("风险提示", '<div class="grid md:grid-cols-2 gap-3">' + "".join(cards) + "</div>", "⚠️")
+
+    def add_integrity_notes(self):
+        gaps = list(dict.fromkeys(self.integrity_gaps))
+        gap_html = "".join(f"<li>{esc(item)}</li>" for item in gaps) or "<li>核心行情与新闻字段均通过完整性检查。</li>"
+        news_errors = self.news_meta.get("errors", [])
+        error_note = (
+            f'<div class="mt-3 text-xs text-yellow-200/60">新闻采集告警：{esc("；".join(news_errors[:3]))}；'
+            "已保留可用归档或标暂缺，未补造内容。</div>" if news_errors else ""
+        )
+        content = f'''
+        <div class="text-sm text-white/65 leading-relaxed">
+          <div class="text-white font-semibold mb-2">数据口径</div>
+          <ul class="list-disc pl-5 space-y-1 text-xs">
+            <li>A股盘前行情优先使用目标日前最近的可信收盘快照；0.00、固定成交额/涨跌家数等旧占位已剔除。</li>
+            <li>重要新闻仅来自新浪财经7×24原文/直播条目，保留发布时间与链接；无合格条目时分类显示暂缺。</li>
+            <li>未获得可核验日历的“未来48小时事件/今日催化剂”标暂缺；韭研模拟热度榜已移除。</li>
+            <li>题材评分、情景推演、支撑压力与仓位字样属于规则模型参考，不是实时新闻、确定预测或真实账户仓位。</li>
+            <li>持仓快照日期：{esc(self.integrity_portfolio_date or "暂缺")}；过期或非结构化操作建议不渲染。</li>
+          </ul>
+          <div class="text-white font-semibold mt-4 mb-2">仍缺失/未验证的数据项</div>
+          <ul class="list-disc pl-5 space-y-1 text-xs text-yellow-100/65">{gap_html}</ul>
+          {error_note}
+        </div>'''
+        self.add_section("数据口径与缺失清单", content, "🧾")
+
+    def _postprocess_sections(self):
+        # 持仓卡片：旧风险条/空建议不能伪装成当日诊断。
+        def holdings_transform(content: str) -> str:
+            content = content.replace(
+                '<div class="text-sm text-white/80 leading-relaxed"></div>',
+                '<div class="text-sm text-white/50 leading-relaxed">暂无经核验的当日个股操作建议；请结合最新公告、真实成本与作战计划风控纪律。</div>',
+            )
+            if any(stock.get("_price_missing") for stock in self.portfolio.get("stocks", [])):
+                content = content.replace("¥0.00", "¥暂缺")
+                content = content.replace("今日 +0.0%", "今日 暂缺")
+                content = content.replace("今日 -0.0%", "今日 暂缺")
+                content = re.sub(r">[-+]?100\.0%<", ">盈亏暂缺<", content, count=0)
+            content += (
+                '<div class="mt-3 text-xs text-white/40">成本、现价与盈亏来自最近可用持仓快照，'
+                '未与券商账户实时核对；风险条已统一标为待校准，不代表实时止损结论。</div>'
+            )
+            return content
+
+        self._replace_section("持仓跟踪", holdings_transform)
+
+        def battle_transform_extra(content: str) -> str:
+            content = content.replace("等CPI落地再决策", "等待量能与市场承接确认后再决策")
+            if not any(row.get("name") == "费城半导体" for row in self.global_data.get("indices", [])):
+                content = content.replace(
+                    '<div class="text-xs text-white/50 mb-1">费城半导体</div>'
+                    '<div class="text-lg font-bold text-white/60">+0.00%</div>',
+                    '<div class="text-xs text-white/50 mb-1">费城半导体</div>'
+                    '<div class="text-lg font-bold text-white/60">暂缺</div>',
+                )
+                content = re.sub(r"费半[+-]?\d+(?:\.\d+)?%", "费半暂缺", content)
+            content = content.replace("width:暂缺%", "width:0%")
+            content = content.replace(">暂缺%<", ">暂缺<")
+            return content
+
+        self._replace_section("🎯 今日作战计划", battle_transform_extra)
+
+        # 全球市场：在章节末尾明确缺失项；无有效数据时不显示“数据升级中”等无关文案。
+        missing_global = [x for x in self.integrity_gaps if x.startswith(("全球指数", "商品"))]
+        if missing_global:
+            note = (
+                '<div class="mt-4 rounded-lg border border-yellow-500/20 bg-yellow-500/5 p-3 '
+                'text-xs text-yellow-100/65">以下项目未取得目标日有效数值，未以0或旧值补齐：'
+                + esc("、".join(missing_global)) + "</div>"
+            )
+            self._replace_section("隔夜全球市场", lambda content: content + note)
+
+
+def build_generator(
+    *,
+    target_date: str,
+    project_dir: Path,
+) -> tuple[IntegrityPremarketGenerator, dict[str, Any]]:
+    target_dt = datetime.strptime(target_date, "%Y-%m-%d")
+    market, market_meta = select_market_snapshot(project_dir, target_dt)
+    portfolio, portfolio_date, portfolio_warnings = select_portfolio(project_dir, target_dt)
+
+    global_raw = None
+    global_path = project_dir / "data" / "global_market.json"
+    if global_path.exists():
+        try:
+            global_raw = json.loads(global_path.read_text(encoding="utf-8"))
+        except Exception:
+            global_raw = {}
+    global_data, global_warnings = clean_global_market(global_raw, target_date)
+
+    holding_names = [str(stock.get("name", "")) for stock in portfolio] or list(EXPECTED_HOLDINGS)
+    # 历史重生成不抓“当前最新新闻”，防止把目标日之后的信息写入旧报告。
+    allow_network = target_date == datetime.now().strftime("%Y-%m-%d")
+    news_grouped, news_selected, news_meta = collect_news(
+        project_dir=project_dir,
+        target_dt=target_dt,
+        snapshot_date=market_meta.get("snapshot_date"),
+        holding_names=holding_names,
+        allow_network=allow_network,
+    )
+
+    generator = IntegrityPremarketGenerator(
+        target_dt=target_dt,
+        market=market,
+        market_meta=market_meta,
+        portfolio=portfolio,
+        portfolio_date=portfolio_date,
+        global_data=global_data,
+        global_warnings=global_warnings + portfolio_warnings,
+        data_dir=str(project_dir / "data"),
+    )
+    generator.news_grouped = news_grouped
+    generator.news_selected = news_selected
+    generator.news_meta = news_meta
+    generator.integrity_gaps = missing_market_items(market, global_data)
+    if not news_selected:
+        generator.integrity_gaps.append("重要新闻：时间窗内无已归档/已采集的合格真实条目")
+    generator.integrity_gaps.extend(global_warnings)
+    generator.integrity_gaps.extend(portfolio_warnings)
+    if news_meta.get("errors"):
+        generator.integrity_gaps.append("部分新闻分页采集失败，已使用可用页与归档，未补造")
+    audit = {
+        "target_date": target_date,
+        "market": market_meta,
+        "portfolio_date": portfolio_date,
+        "portfolio_count": len(portfolio),
+        "news": news_meta,
+        "news_items": news_selected,
+        "missing": list(dict.fromkeys(generator.integrity_gaps)),
+        "global_indices": len(global_data.get("indices", [])),
+    }
+    return generator, audit
