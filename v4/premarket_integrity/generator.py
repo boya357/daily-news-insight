@@ -397,25 +397,46 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
         self._replace_section("核心题材动态", transform)
 
     def _generate_scenarios(self, us_analysis):
-        has_sh = any(
-            "上证" in str(row.get("name", "")) and finite_number(row.get("price"), positive=True)
-            for row in self.market_data.get("indices", [])
-        )
-        if has_sh:
-            return super()._generate_scenarios(us_analysis)
+        # 不提供可核验概率模型和真实仓位输入，一律不给固定概率或命令式仓位/买卖建议。
+        # 保留由真实指数计算的条件化观察位，明确标注"不是预测、不是收益承诺、不是账户操作指令"。
+        sh_price = None
+        for row in self.market_data.get("indices", []):
+            if "上证" in str(row.get("name", "")) and finite_number(row.get("price"), positive=True):
+                sh_price = row["price"]
+                break
+
+        if sh_price:
+            r1 = int(sh_price * 1.01)
+            s1 = int(sh_price * 0.985)
+            lo = int(sh_price * 0.995)
+            hi = int(sh_price * 1.01)
+            return [
+                {"name": "乐观观察:放量上攻", "prob": "—", "color": "red",
+                 "desc": f"若高开后放量站稳，科创50领涨1%+，突破{r1}点附近压力位（观察位，非预测）",
+                 "trigger": "半日成交>5500亿，存储/半导体设备高开2%+不回落",
+                 "action": "⚠️ 以下非操作指令：若出现此情形，可观察强势方向承接力度"},
+                {"name": "中性观察:高开震荡", "prob": "—", "color": "yellow",
+                 "desc": f"若高开后冲高回落，在{lo}-{hi}区间震荡（观察位，非预测）",
+                 "trigger": "半日成交4500-5500亿，板块轮动快，无持续领涨方向",
+                 "action": "⚠️ 以下非操作指令：若出现此情形，可观察板块轮动节奏"},
+                {"name": "悲观观察:冲高回落", "prob": "—", "color": "green",
+                 "desc": f"若高开后快速回落翻绿，考验{s1}附近支撑（观察位，非预测）",
+                 "trigger": "半日成交&lt;4500亿，10:30前回落过半涨幅，强势板块炸板",
+                 "action": "⚠️ 以下非操作指令：若出现此情形，注意观察回落幅度与量能变化"},
+            ]
         return [
-            {"name": "乐观:放量上攻", "prob": "暂缺", "color": "red",
+            {"name": "乐观观察:放量上攻", "prob": "—", "color": "red",
              "desc": "上证有效点位暂缺，不设置虚构压力位；需开盘后以真实量价确认承接。",
              "trigger": "缺少可信历史成交额与指数快照，不设固定金额阈值。",
-             "action": "不追高，待真实数据恢复后再评估。"},
-            {"name": "中性:震荡分化", "prob": "暂缺", "color": "yellow",
+             "action": "⚠️ 非预测、非收益承诺、非账户操作指令：待真实数据恢复后观察。"},
+            {"name": "中性观察:震荡分化", "prob": "—", "color": "yellow",
              "desc": "指数点位暂缺，不设置虚构区间；板块轮动与量能以盘中真实数据为准。",
              "trigger": "暂缺。",
-             "action": "控制机动仓，等待方向确认。"},
-            {"name": "悲观:冲高回落", "prob": "暂缺", "color": "green",
+             "action": "⚠️ 非预测、非收益承诺、非账户操作指令：等待方向确认。"},
+            {"name": "悲观观察:冲高回落", "prob": "—", "color": "green",
              "desc": "指数点位与支撑暂缺，不设置虚构跌破位。",
              "trigger": "以盘中真实回落幅度和量能判断，不沿用固定阈值。",
-             "action": "严格执行个股止损纪律，不补跌。"},
+             "action": "⚠️ 非预测、非收益承诺、非账户操作指令：关注回落幅度与量能。"},
         ]
 
     def _generate_key_events(self):
@@ -441,7 +462,7 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
                 "color": "red",
                 "title": "*ST建艺特别风险",
                 "trigger": "ST标的存在公告、退市风险警示、涨跌停与流动性约束；旧模板中的固定止损价未获当前数据验证。",
-                "action": "先核对最新公告与交易状态，不沿用旧固定止损价；反弹优先降低不确定仓位，破位或流动性恶化时严格执行纪律。",
+                "action": "先核对最新公告与交易状态，不沿用旧固定止损价；成本与仓位未与券商核对，不据此生成自动买卖或调仓指令。",
             })
         if any(row.get("change_pct") is None for row in self.market_data.get("indices", [])):
             risks.append({
@@ -464,13 +485,22 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
                     "action": "先核对成本口径",
                     "action_detail": "快照成本与现价差异超过40%，未排除除权/复权或历史成本口径问题；不按“大幅浮亏”自动生成减仓指令。请先核对券商真实成本、可用仓位与最新公告。",
                 })
-            if "ST建艺" in name:
+            elif "ST建艺" in name:
                 row.update({
                     "priority": "ST风险优先",
                     "priority_color": "red",
                     "action": "ST风控优先",
-                    "action_detail": "不沿用旧固定止损价；核对最新公告/流动性，反弹降仓，破位严格执行纪律。",
+                    "action_detail": "成本与仓位未与券商核对，不据此生成自动买卖或调仓指令；请核对最新公告与交易状态，不沿用旧固定止损价。",
                 })
+            else:
+                # 所有持仓：移除命令式操作建议，改为中性观察
+                s1 = row.get("support1", 0)
+                r1 = row.get("resistance1", 0)
+                if s1 and r1:
+                    row.update({
+                        "action": "持有观察",
+                        "action_detail": f"成本/仓位未与券商核对，不据此生成自动买卖或调仓指令；技术观察位 S:{s1:.0f} / R:{r1:.0f}，仅供参考。",
+                    })
         return strategies
 
     def _one_line_command(self, themes, holdings):
@@ -480,11 +510,24 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
         super().add_battle_plan()
 
         def transform(content: str) -> str:
-            content = content.replace(
-                '<div class="text-2xl font-black text-yellow-400">6成</div>'
-                '<div class="text-[10px] text-white/40">不追高，等回踩</div>',
-                '<div class="text-2xl font-black text-yellow-400">6成*</div>'
-                '<div class="text-[10px] text-white/40">*模板风控参考，非真实仓位测算</div>',
+            # 移除固定仓位建议和命令式持仓动作统计
+            content = re.sub(
+                r'<div class="text-center"><div class="text-white/50 text-xs mb-1">仓位建议</div>'
+                r'<div class="text-2xl font-black text-yellow-400">[^<]*</div>'
+                r'<div class="text-\[10px\] text-white/40">[^<]*</div></div>',
+                '<div class="text-center"><div class="text-white/50 text-xs mb-1">仓位建议</div>'
+                '<div class="text-2xl font-black text-yellow-400">暂缺</div>'
+                '<div class="text-[10px] text-white/40">成本/仓位未与券商核对，不生成自动建议</div></div>',
+                content,
+            )
+            content = re.sub(
+                r'<div class="text-center"><div class="text-white/50 text-xs mb-1">持仓动作</div>'
+                r'<div class="text-2xl font-black text-orange-400">[^<]*</div>'
+                r'<div class="text-\[10px\] text-white/40">[^<]*</div></div>',
+                '<div class="text-center"><div class="text-white/50 text-xs mb-1">持仓动作</div>'
+                '<div class="text-2xl font-black text-orange-400">待核对</div>'
+                '<div class="text-[10px] text-white/40">不生成自动买卖或调仓指令</div></div>',
+                content,
             )
             content = content.replace(
                 "14:30防CPI避险；21:30 CPI公布",
@@ -510,8 +553,8 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
                 )
             content += (
                 '<div class="mt-3 text-[10px] text-white/40">'
-                '作战计划中的支撑/压力、情景概率与评级均为规则模型输出，不是已发生事实或收益承诺；'
-                '持仓盈亏仅按快照成本与昨收计算，旧过期文字建议已隐藏。'
+                '作战计划中的支撑/压力、情景观察与评级均为规则模型输出，不是预测、不是收益承诺、不是账户操作指令；'
+                '持仓盈亏仅按快照成本与昨收计算，未与券商核对；成本/仓位不据此生成自动买卖或调仓指令。'
                 '</div>'
             )
             return content
@@ -589,6 +632,7 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
         self._replace_section("持仓跟踪", holdings_transform)
 
         def battle_transform_extra(content: str) -> str:
+# 清理旧"等CPI落地再决策"
             content = content.replace("等CPI落地再决策", "等待量能与市场承接确认后再决策")
             # 触发条件中的 "<4500亿" 未转义时会被浏览器当作标签起点，导致后半句不显示。
             content = content.replace("半日成交<4500亿", "半日成交&lt;4500亿")
@@ -651,6 +695,19 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
             return content
 
         self._replace_section("🎯 今日作战计划", battle_transform_extra)
+
+        # 重要新闻：修复新浪财经7x24首页链接，标为直播条目，不伪装成原文深链
+        def news_transform(html_text: str) -> str:
+            html_text = html_text.replace(
+                'href="https://finance.sina.com.cn/7x24/" target="_blank" rel="noopener" class="hover:text-blue-300"',
+                'href="https://finance.sina.com.cn/7x24/" target="_blank" rel="noopener" class="hover:text-blue-300" title="新浪财经7x24直播首页（无独立原文链接）"'
+            )
+            html_text = html_text.replace(
+                'href="https://finance.sina.com.cn/7x24/" target="_blank" rel="noopener" class="text-blue-300/70 hover:text-blue-300">查看原文/直播条目',
+                'href="https://finance.sina.com.cn/7x24/" target="_blank" rel="noopener" class="text-blue-300/70 hover:text-blue-300" title="新浪财经7x24直播首页（无独立原文链接）">直播条目（无独立原文链接）'
+            )
+            return html_text
+        self._replace_section("重要新闻汇总", news_transform)
 
         # 全球市场：在章节末尾明确缺失项；无有效数据时不显示“数据升级中”等无关文案。
         missing_global = [x for x in self.integrity_gaps if x.startswith(("全球指数", "商品"))]
