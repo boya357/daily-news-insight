@@ -109,6 +109,34 @@ def validate_sections(generator, audit: dict[str, Any]) -> list[str]:
     if not re.search(r"催化剂暂缺|来源：", catalyst_text):
         errors.append("催化剂既无真实来源也无暂缺说明")
 
+    # 外盘映射缺失时，父类会把空样本均值算成 0 并给 B 级，必须拦截。
+    tech_rows = [
+        row for row in (generator.global_data.get("tech_stocks") or [])
+        if finite_number(row.get("change_pct")) is not None
+        and finite_number(row.get("price"), positive=True) is not None
+    ]
+    battle_html = sections.get("🎯 今日作战计划", "")
+    battle_text = strip_tags(battle_html)
+    if not tech_rows:
+        for phrase in ["美股映射+0.0%", "美股映射-0.0%", "美股映射板块均涨+0.0%", "美股映射板块均涨-0.0%"]:
+            if phrase in battle_text:
+                errors.append(f"无有效美股样本却以0%生成映射评级: {phrase}")
+        if "美股映射暂缺" not in battle_text:
+            errors.append("无有效美股样本时核心主线映射未标暂缺")
+        if "外盘传导判断暂缺" not in battle_text:
+            errors.append("无有效外盘样本时传导结论未标暂缺")
+    if re.search(r"半日成交<\d", battle_html):
+        errors.append("作战计划触发条件含未转义的“<数字”，浏览器会吞掉后续文字")
+
+    md = audit.get("market_data", {})
+    if not md.get("turnover"):
+        if re.search(
+            r'<div class="text-lg font-bold text-white">—</div>\s*'
+            r'<div class="text-xs text-white/50 mt-1">成交额',
+            overview,
+        ):
+            errors.append("成交额缺失仍显示为“—”，应明确标暂缺")
+
     all_text = strip_tags(" ".join(sections.values()))
     for phrase in BANNED_PHRASES:
         if phrase in all_text:

@@ -197,15 +197,25 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
         md = self.market_data.get("market_data", {})
         snapshot = self.integrity_market_meta.get("snapshot_date") or "日期未知"
         source = md.get("source") or self.integrity_market_meta.get("source") or "未获得来源"
+        has_turnover = bool(md.get("turnover") or self.market_data.get("turnover"))
+        breadth_label = "成交额、涨跌家数来源" if has_turnover else "涨跌家数、涨跌停来源（成交额暂缺）"
         note = (
             f'盘前口径：A股指数与个股为 {esc(snapshot)} 收盘/最近有效快照，不是目标日盘中实时行情。'
-            f'成交额、涨跌家数来源：{esc(source)}。'
+            f'{breadth_label}：{esc(source)}。'
         )
-        if not self.market_data.get("sentiment"):
+        sentiment = self.market_data.get("sentiment")
+        if not sentiment:
             note += " 未获得可核验情绪模型数据，情绪温度标为暂缺。"
+        elif isinstance(sentiment, dict) and sentiment.get("note"):
+            note += f' 情绪口径：{esc(sentiment["note"])}'
 
         def transform(content: str) -> str:
-            if not self.market_data.get("sentiment"):
+            content = re.sub(
+                r'(<div class="text-lg font-bold text-white">)\s*—\s*'
+                r'(</div>\s*<div class="text-xs text-white/50 mt-1">成交额)',
+                r"\1暂缺\2", content, count=1,
+            )
+            if not sentiment:
                 pattern = re.compile(
                     r'(<div class="text-3xl font-black [^"]*leading-none">\s*)'
                     r'[-+]?\d+(?:\.\d+)?(\s*</div>\s*'
@@ -547,6 +557,54 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
 
         def battle_transform_extra(content: str) -> str:
             content = content.replace("等CPI落地再决策", "等待量能与市场承接确认后再决策")
+            # 触发条件中的 "<4500亿" 未转义时会被浏览器当作标签起点，导致后半句不显示。
+            content = content.replace("半日成交<4500亿", "半日成交&lt;4500亿")
+            # 无有效美股科技股样本时，父类把空映射均值按 0 计算并给 B 级；
+            # 这属于以 0 冒充缺失，必须改为暂缺且不按 0 评级。
+            tech_rows = [
+                row for row in (self.global_data.get("tech_stocks") or [])
+                if finite_number(row.get("change_pct")) is not None
+                and finite_number(row.get("price"), positive=True) is not None
+            ]
+            if not tech_rows:
+                theme_start = content.find("核心主线评级")
+                if theme_start >= 0:
+                    theme_end = content.find("持仓操作策略总表", theme_start)
+                    if theme_end < 0:
+                        theme_end = len(content)
+                    block = content[theme_start:theme_end]
+                    block = re.sub(r"美股映射[+-]?\d+\.\d+%", "美股映射暂缺", block)
+                    block = re.sub(
+                        r"美股映射板块均涨[+-]?\d+\.\d+%",
+                        "美股映射板块表现暂缺（无有效样本，不按0%评级）",
+                        block,
+                    )
+                    block, grade_n = re.subn(
+                        r'(<div class="bg-gradient-to-r from-blue-500 to-cyan-500 text-white '
+                        r'font-black text-sm px-2\.5 py-1 rounded-md min-w-\[32px\] text-center">)B(</div>)',
+                        r"\1待核\2", block,
+                    )
+                    print(f"    [integrity] 无美股样本：主线映射已标暂缺，等级待核 {grade_n} 项")
+                    content = content[:theme_start] + block + content[theme_end:]
+                content, impact_n = re.subn(
+                    r'(<td class="py-2\.5 px-1 text-center"><span class="[^"]* font-medium">)'
+                    r'[^<]*[+-]\d+\.\d+%(</span></td>)',
+                    r"\1➖ 暂缺\2", content,
+                )
+                print(f"    [integrity] 持仓外盘列标暂缺 {impact_n} 行")
+                content = content.replace(
+                    '<div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4"></div>',
+                    '<div class="mb-4 rounded-lg border border-yellow-500/20 bg-yellow-500/5 p-3 '
+                    'text-xs text-yellow-100/65">隔夜外盘有效数据暂缺：不按0%计算映射强弱，'
+                    '不生成外盘利好/利空传导结论。</div>',
+                    1,
+                )
+                content = content.replace(
+                    '<ul class="text-sm space-y-1 text-white/80"></ul>',
+                    '<ul class="text-sm space-y-1 text-white/60">'
+                    '<li>外盘传导判断暂缺：无有效美股指数/科技股样本，不以中性或0%替代。</li></ul>',
+                    1,
+                )
             if not any(row.get("name") == "费城半导体" for row in self.global_data.get("indices", [])):
                 content = content.replace(
                     '<div class="text-xs text-white/50 mb-1">费城半导体</div>'
