@@ -342,6 +342,39 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
             content = '<div class="space-y-1">' + "".join(rows) + "</div>"
         self.add_section("今日重大催化剂", content, "⚡")
 
+    def add_skill_enhanced_section(self):
+        """覆盖父类：无真实维度评分数据时，不生成三维热度/SWOT/情景推演的虚构数值。
+
+        所有题材的 dimension_scores 均为空字典，父类默认填充50分并据此生成
+        SWOT和情景推演（+27.0%/+15.0%/-22.5%、25%/50%/25%概率），
+        这些没有可核验输入，不得展示。
+        """
+        s_topics = self.topics.get("s_level_topics", [])
+        a_topics = self.topics.get("a_level_topics", [])
+        top_topics = (s_topics + a_topics)[:2]
+
+        has_real_dims = any(
+            bool(topic.get("dimension_scores"))
+            for topic in top_topics
+        )
+
+        if not has_real_dims:
+            content = (
+                '<div class="rounded-lg border border-yellow-500/20 bg-yellow-500/5 p-4 '
+                'text-sm text-yellow-100/70 leading-relaxed">'
+                '🧠 <span class="font-bold text-white/90">Skill深度分析未生成</span>：'
+                '题材库中所有题材的维度评分（dimension_scores）均为空，'
+                '三维热度、SWOT分析与情景推演均缺少可核验输入数据，'
+                '不以默认50分或固定概率（25%/50%/25%）填充。'
+                '待维度评分数据接入后自动启用。'
+                '</div>'
+            )
+            self.add_section("🧠 Skill深度分析", content, "🧠")
+            return
+
+        # 若有真实维度数据，回退到父类渲染。
+        super().add_skill_enhanced_section()
+
     def add_jiuyan_hot_topics(self):
         return None
 
