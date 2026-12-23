@@ -24,6 +24,14 @@ BANNED_PHRASES = sorted(BANNED_NEWS | {
     "10.2万",
 })
 
+# 命令式交易指令短语：成本/仓位未与券商核对，不得生成自动买卖或调仓指令。
+BANNED_TRADING_COMMANDS = [
+    "高开3%以上不追",
+    "仓位不超7成",
+    "先核对券商真实成本与最新公告；高开不追",
+    "严格执行个股止损纪律",
+]
+
 
 def strip_tags(value: str) -> str:
     value = re.sub(r"<script.*?</script>", " ", value, flags=re.S | re.I)
@@ -147,6 +155,10 @@ def validate_sections(generator, audit: dict[str, Any]) -> list[str]:
     for marker in ["None", "NaN"]:
         if marker in visible_sections:
             errors.append(f"发现异常空值文本: {marker}")
+    # 命令式交易指令检查
+    for phrase in BANNED_TRADING_COMMANDS:
+        if phrase in all_text:
+            errors.append(f"发现命令式交易指令（成本/仓位未与券商核对）: {phrase}")
     return errors
 
 
@@ -163,20 +175,56 @@ def finalize_html(html_text: str, target_date: str) -> tuple[str, str, list[str]
             errors.append(f"最终HTML含异常空值文本: {marker}")
     if target_date not in html_text:
         errors.append("最终HTML缺少目标日期")
-    digest = hashlib.sha256(html_text.encode("utf-8")).hexdigest()
-    marker = f"<!-- integrity-verified:{target_date}:{digest} -->"
+    # 命令式交易指令最终检查
+    for phrase in BANNED_TRADING_COMMANDS:
+        if phrase in strip_tags(html_text):
+            errors.append(f"最终HTML仍含命令式交易指令: {phrase}")
+    # 外链 rel 属性检查：target="_blank" 必须同时有 noopener 和 noreferrer
+    for match in re.finditer(r'<a\s[^>]*target="_blank"[^>]*>', html_text):
+        tag = match.group(0)
+        rel_match = re.search(r'rel="([^"]*)"', tag)
+        rel_value = rel_match.group(1) if rel_match else ""
+        if "noopener" not in rel_value or "noreferrer" not in rel_value:
+            errors.append(f"外链缺少noopener/noreferrer: {tag[:80]}...")
+    # 全局修复：所有 target="_blank" 外链必须同时有 noopener 和 noreferrer
+    def fix_rel(match):
+        tag = match.group(0)
+        if 'target="_blank"' not in tag:
+            return tag
+        rel_match = re.search(r'rel="([^"]*)"', tag)
+        if rel_match:
+            rel_value = rel_match.group(1)
+            attrs = set(rel_value.split())
+            attrs.add("noopener")
+            attrs.add("noreferrer")
+            new_rel = " ".join(sorted(attrs))
+            tag = tag[:rel_match.start()] + f'rel="{new_rel}"' + tag[rel_match.end():]
+        else:
+            # 没有 rel 属性，在 target="_blank" 后添加
+            tag = tag.replace('target="_blank"', 'target="_blank" rel="noopener noreferrer"')
+        return tag
+    html_text = re.sub(r'<a\s[^>]*>', fix_rel, html_text)
+    # 先写入完整性指纹（使用内容摘要，不含最终哈希）
+    content_fingerprint = hashlib.sha256(html_text.encode("utf-8")).hexdigest()[:24]
+    marker_comment = f"<!-- integrity-verified:{target_date}:{content_fingerprint} -->"
     if "</head>" in html_text:
-        html_text = html_text.replace("</head>", marker + "</head>", 1)
+        html_text = html_text.replace("</head>", marker_comment + "</head>", 1)
     else:
         errors.append("HTML缺少</head>，无法写入完整性指纹")
+    # 最终摘要：计算包含指纹标记后的完整文件哈希，确保审计记录与实际发布字节一致
+    digest = hashlib.sha256(html_text.encode("utf-8")).hexdigest()
     return html_text, digest, errors
 
 
 def verify_online(html_text: str, target_date: str, digest: str) -> list[str]:
     errors: list[str] = []
-    marker = f"integrity-verified:{target_date}:{digest}"
-    if marker not in html_text:
+    # 指纹标记只含内容摘要（24位），不依赖最终哈希（避免鸡生蛋问题）
+    if not re.search(rf"integrity-verified:{re.escape(target_date)}:[a-f0-9]{{24}}", html_text):
         errors.append("线上HTML未找到本次修正版完整性指纹（可能尚未部署或命中旧缓存）")
+    # 验证线上文件的实际SHA256与审计记录一致
+    online_digest = hashlib.sha256(html_text.encode("utf-8")).hexdigest()
+    if online_digest != digest:
+        errors.append(f"线上文件SHA256不匹配：预期{digest[:12]}，实际{online_digest[:12]}")
     text = strip_tags(html_text)
     if target_date not in text:
         errors.append("线上页面缺少目标日期")
@@ -187,6 +235,9 @@ def verify_online(html_text: str, target_date: str, digest: str) -> list[str]:
     for phrase in BANNED_PHRASES:
         if phrase in text:
             errors.append(f"线上页面仍含模板假内容: {phrase}")
+    for phrase in BANNED_TRADING_COMMANDS:
+        if phrase in text:
+            errors.append(f"线上页面仍含命令式交易指令: {phrase}")
     if "盘前数据核验修正版" not in text:
         errors.append("线上页面缺少修正版标识")
     return errors

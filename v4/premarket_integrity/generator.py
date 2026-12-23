@@ -257,14 +257,14 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
                     rows.append(f'''
                     <div class="py-3 border-b border-white/10 last:border-0">
                       <div class="text-sm text-white/90 leading-relaxed">
-                        <a href="{esc(news['url'])}" target="_blank" rel="noopener" class="hover:text-blue-300">
+                        <a href="{esc(news['url'])}" target="_blank" rel="noopener noreferrer" class="hover:text-blue-300">
                           {esc(news['title'])}
                         </a>
                       </div>
                       {summary_html}
                       <div class="text-[11px] text-white/40 mt-1.5">
                         来源：{esc(news['source'])} · 发布时间：{esc(news['published_at'])} ·
-                        <a href="{esc(news['url'])}" target="_blank" rel="noopener" class="text-blue-300/70 hover:text-blue-300">查看原文/直播条目</a>
+                        <a href="{esc(news['url'])}" target="_blank" rel="noopener noreferrer" class="text-blue-300/70 hover:text-blue-300">查看原文/直播条目</a>
                       </div>
                     </div>''')
                 body = "".join(rows)
@@ -337,7 +337,7 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
                   <div class="text-sm text-white/90 font-semibold mt-1">{esc(event['event'])}</div>
                   <div class="text-xs text-white/50 mt-1">相关题材：{esc(event['related'])}</div>
                   <div class="text-[11px] text-white/40 mt-1">来源：{esc(event['source'])} · {esc(event['published_at'])} ·
-                    <a class="text-blue-300/70" href="{esc(event['url'])}" target="_blank" rel="noopener">原文链接</a></div>
+                    <a class="text-blue-300/70" href="{esc(event['url'])}" target="_blank" rel="noopener noreferrer">原文链接</a></div>
                 </div>''')
             content = '<div class="space-y-1">' + "".join(rows) + "</div>"
         self.add_section("今日重大催化剂", content, "⚡")
@@ -453,7 +453,7 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
             "color": "yellow",
             "title": "市场波动与数据缺口风险",
             "trigger": "指数/成交额/涨跌家数未全部取得可信收盘数据，或开盘后量能与承接明显弱于预期。",
-            "action": "不依据缺失数值做确定性判断；开盘后以真实量价更新，严格执行个股止损纪律。",
+            "action": "不依据缺失数值做确定性判断；开盘后以真实量价更新，旧止损价为待复核参数，不作为自动执行依据。",
         }]
         names = {str(stock.get("name", "")) for stock in self.portfolio.get("stocks", [])}
         if "*ST建艺" in names or "ST建艺" in "".join(names):
@@ -504,7 +504,7 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
         return strategies
 
     def _one_line_command(self, themes, holdings):
-        return "先核对券商真实成本与最新公告；高开不追、破位不硬扛，机动仓按真实量能分批处理。"
+        return "成本/仓位未与券商核对，以下为条件化风险观察而非操作指令：关注开盘承接与量能变化，破位时注意风控纪律，旧止损价待复核。"
 
     def add_battle_plan(self):
         super().add_battle_plan()
@@ -532,6 +532,11 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
             content = content.replace(
                 "14:30防CPI避险；21:30 CPI公布",
                 "14:30观察尾盘承接与涨跌家数；未核验的CPI/会议时间不写入",
+            )
+            # 移除父类硬编码的命令式纪律（成本/仓位未与券商核对，不得作为操作指令）
+            content = content.replace(
+                '高开3%以上不追、破位不硬扛、仓位不超7成',
+                '关注开盘承接与量能变化，旧止损价为待复核参数，成本/仓位未与券商核对前不生成自动指令',
             )
             # 缺失价格导致的 0.00/-100/S:0 等仅是计算占位，不能展示。
             missing_names = {
@@ -700,11 +705,11 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
         def news_transform(html_text: str) -> str:
             html_text = html_text.replace(
                 'href="https://finance.sina.com.cn/7x24/" target="_blank" rel="noopener" class="hover:text-blue-300"',
-                'href="https://finance.sina.com.cn/7x24/" target="_blank" rel="noopener" class="hover:text-blue-300" title="新浪财经7x24直播首页（无独立原文链接）"'
+                'href="https://finance.sina.com.cn/7x24/" target="_blank" rel="noopener noreferrer" class="hover:text-blue-300" title="新浪财经7x24直播首页（无独立原文链接）"'
             )
             html_text = html_text.replace(
                 'href="https://finance.sina.com.cn/7x24/" target="_blank" rel="noopener" class="text-blue-300/70 hover:text-blue-300">查看原文/直播条目',
-                'href="https://finance.sina.com.cn/7x24/" target="_blank" rel="noopener" class="text-blue-300/70 hover:text-blue-300" title="新浪财经7x24直播首页（无独立原文链接）">直播条目（无独立原文链接）'
+                'href="https://finance.sina.com.cn/7x24/" target="_blank" rel="noopener noreferrer" class="text-blue-300/70 hover:text-blue-300" title="新浪财经7x24直播首页（无独立原文链接）">直播条目（无独立原文链接）'
             )
             return html_text
         self._replace_section("重要新闻汇总", news_transform)
