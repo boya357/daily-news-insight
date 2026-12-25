@@ -237,11 +237,17 @@ def get_hot_sectors(limit=5):
     result = []
     
     for s in sectors[:limit]:
-        change_pct = s['change_pct']
+        change_pct = s.get('change_pct')
+        if change_pct is None:
+            pct_text = '暂缺'
+            up = s.get('up', False)
+        else:
+            pct_text = f"{'+' if change_pct >= 0 else ''}{change_pct*100:.2f}%"
+            up = change_pct >= 0
         result.append({
             'name': s['name'],
-            'change_pct': f"{'+' if change_pct >= 0 else ''}{change_pct*100:.2f}%",
-            'up': change_pct >= 0,
+            'change_pct': pct_text,
+            'up': up,
             'leader': s.get('leader', ''),
             'fund_flow': s.get('fund_flow', '')
         })
@@ -256,11 +262,17 @@ def get_cold_sectors(limit=3):
     result = []
     
     for s in sectors[:limit]:
-        change_pct = s['change_pct']
+        change_pct = s.get('change_pct')
+        if change_pct is None:
+            pct_text = '暂缺'
+            up = s.get('up', False)
+        else:
+            pct_text = f"{'+' if change_pct >= 0 else ''}{change_pct*100:.2f}%"
+            up = change_pct >= 0
         result.append({
             'name': s['name'],
-            'change_pct': f"{'+' if change_pct >= 0 else ''}{change_pct*100:.2f}%",
-            'up': change_pct >= 0,
+            'change_pct': pct_text,
+            'up': up,
             'leader': s.get('leader', ''),
             'fund_flow': s.get('fund_flow', '')
         })
