@@ -7,6 +7,9 @@ from .report_guards import (
     get_position_info_safe,
     is_empty_account,
     install_data_loader_guard,
+    install_pro_base_guard,
+    install_all_guards,
+    set_report_context,
 )
 
 __all__ = [
@@ -16,4 +19,7 @@ __all__ = [
     "get_position_info_safe",
     "is_empty_account",
     "install_data_loader_guard",
+    "install_pro_base_guard",
+    "install_all_guards",
+    "set_report_context",
 ]
