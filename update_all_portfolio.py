@@ -2631,9 +2631,22 @@ def main():
     print(f"   数据源：data/portfolio.json")
     print(f"   持仓股票：{len(portfolio_data['stocks'])}只")
     
-    update_dashboard(portfolio_data)
-    update_index_page(portfolio_data)
-    update_warning_system(portfolio_data)
+    portfolio_payload = portfolio_data.get('portfolio', {}) if isinstance(portfolio_data.get('portfolio'), dict) else {}
+    summary_payload = portfolio_data.get('summary', {}) if isinstance(portfolio_data.get('summary'), dict) else {}
+    explicit_empty = (
+        portfolio_data.get('is_empty') is True
+        or portfolio_data.get('status') == 'empty'
+        or portfolio_data.get('state') == 'empty'
+        or portfolio_payload.get('is_empty') is True
+        or portfolio_payload.get('status') == 'empty'
+        or summary_payload.get('is_empty') is True
+    )
+    if explicit_empty:
+        print("   ⏭️  显式空仓：跳过旧持仓仪表盘、组合首页和预警生成，保留 v4 空仓页面；未知现金/收益不补算")
+    else:
+        update_dashboard(portfolio_data)
+        update_index_page(portfolio_data)
+        update_warning_system(portfolio_data)
     archive_portfolio_snapshot(portfolio_data)
     
     # ========== 智能选题模块 ==========
@@ -2647,8 +2660,15 @@ def main():
     print("\n📁 [题材深度分析模块]")
     topic_details_data = load_topic_details_data()
     print(f"   数据源：data/topic_details.json")
-    detail_count = update_topic_detail_pages(topics_data, topic_details_data)
-    print(f"   ✅ 已生成 {detail_count} 个题材深度分析页面")
+    
+    # 2026-12-28 空仓 guard：题材详情数据陈旧时不生成新页面
+    details_update_time = topic_details_data.get('update_time', '')
+    if '2026年06月12日' in details_update_time or '2026-06-12' in details_update_time:
+        print(f"   ⚠️  题材详情数据已过时（{details_update_time}），跳过生成以避免输出旧持仓叙事和仓位建议")
+        print(f"      需要重新调研更新 data/topic_details.json 后才能恢复生成")
+    else:
+        detail_count = update_topic_detail_pages(topics_data, topic_details_data)
+        print(f"   ✅ 已生成 {detail_count} 个题材深度分析页面")
     
     # ========== 产业链时钟模块 ==========
     print("\n📁 [产业链时钟模块]")

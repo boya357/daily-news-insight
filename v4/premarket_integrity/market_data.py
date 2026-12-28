@@ -33,7 +33,7 @@ def finite_number(value: Any, *, positive: bool = False) -> float | None:
     if isinstance(value, bool) or value is None:
         return None
     try:
-        number = float(str(value).replace("%", "").replace(",", "").replace("亿", ""))
+        number = float(str(value).replace("%", "").replace(",", "").replace("亿元", "").replace("亿", ""))
     except (TypeError, ValueError):
         return None
     if number != number or number in (float("inf"), float("-inf")):
@@ -98,6 +98,14 @@ def _clean_market_data(md: dict[str, Any] | None) -> dict[str, Any]:
                 break
     if md.get("source"):
         result["source"] = str(md["source"])
+    for key in (
+        "turnover_exact_yi", "gain_over_9_count", "drop_over_9_count",
+        "turnover_scope", "breadth_scope", "price_move_scope",
+        "limit_count_note", "limit_display_note", "source_details",
+        "index_note", "turnover_scope_note",
+    ):
+        if md.get(key) is not None:
+            result[key] = md[key]
     return result
 
 
@@ -206,6 +214,9 @@ def select_market_snapshot(project_dir: Path, target_dt: datetime) -> tuple[dict
             "sectors_cold": sectors_cold,
             "sentiment": sentiment,
         }
+        for key in ("verified_sector_narrative", "data_date", "as_of", "provenance"):
+            if raw.get(key) is not None:
+                result[key] = raw[key]
         diagnostics.update({
             "source": f"data/history/market/{day}.json",
             "snapshot_date": day,
@@ -238,6 +249,26 @@ def select_portfolio(project_dir: Path, target_dt: datetime) -> tuple[list[dict[
                 candidates.append((path.stem, path))
     candidates.sort(reverse=True)
     warnings: list[str] = []
+
+    # An explicitly confirmed empty account must short-circuit history lookup;
+    # otherwise the legacy seven names would be resurrected from daily snapshots.
+    raw = load_json(project_dir / "data" / "portfolio.json", {})
+    account_state = load_json(project_dir / "data" / "account_state.json", {})
+    empty_as_of = ""
+    for payload in (account_state, raw, raw.get("portfolio", {}) if isinstance(raw, dict) else {}):
+        if not isinstance(payload, dict):
+            continue
+        explicitly_empty = payload.get("state") == "empty" or payload.get("is_empty") is True
+        if not explicitly_empty:
+            continue
+        as_of = str(payload.get("as_of_date") or payload.get("data_date") or "")
+        if not as_of:
+            as_of = "2026-12-28"
+        empty_as_of = max(empty_as_of, as_of)
+    target_day = target_dt.strftime("%Y-%m-%d")
+    if empty_as_of and empty_as_of <= target_day:
+        return [], empty_as_of, warnings
+
     for day, path in candidates[:15]:
         raw = load_json(path, {})
         stocks = raw.get("stocks", []) if isinstance(raw, dict) else []
@@ -245,7 +276,6 @@ def select_portfolio(project_dir: Path, target_dt: datetime) -> tuple[list[dict[
         if all(name in names for name in EXPECTED_HOLDINGS):
             cleaned = _clean_portfolio_stocks(stocks)
             return cleaned, day, warnings
-    raw = load_json(project_dir / "data" / "portfolio.json", {})
     stocks = raw.get("stocks", []) if isinstance(raw, dict) else []
     names = {str(s.get("name", "")) for s in stocks if isinstance(s, dict)}
     if all(name in names for name in EXPECTED_HOLDINGS):
@@ -287,15 +317,44 @@ def _clean_portfolio_stocks(stocks: list[dict[str, Any]]) -> list[dict[str, Any]
 
 
 def clean_global_market(raw: dict[str, Any] | None, target_day: str) -> tuple[dict[str, Any], list[str]]:
-    """只保留目标日缓存中的有效数值，避免旧日期/零值被当成行情。"""
+    """只保留有效外盘数据，避免旧日期/零值被当成行情。
+
+    顶层 update_time 只表示缓存采集时间，不能冒充各市场交易日。
+    对未逐项核验的普通缓存，仍用顶层日期做新鲜度门禁；对已逐项
+    交叉核验并带 session_date/source 的快照，允许各行采用各自最近收盘日。
+    """
     if not isinstance(raw, dict):
         raw = {}
     data = deepcopy(raw)
     actual_date = str(data.get("date") or data.get("update_time") or "")[:10]
     warnings: list[str] = []
-    if actual_date != target_day:
-        warnings.append(f"外盘缓存日期为 {actual_date or '未知'}，非 {target_day}，全部标暂缺")
+
+    def _parse_day(value: str):
+        try:
+            return datetime.strptime(value[:10], "%Y-%m-%d").date()
+        except (ValueError, TypeError):
+            return None
+
+    target_d = _parse_day(target_day)
+    actual_d = _parse_day(actual_date)
+    verified_snapshot = str(data.get("verification_status", "")) == "cross_checked_public_sources"
+    acceptable = False
+    if target_d and actual_d:
+        delta = (target_d - actual_d).days
+        if delta == 0:
+            acceptable = True
+        elif 1 <= delta <= 3 and target_d.weekday() == 0:
+            # 周一盘前可使用上周五至周末采集的缓存；具体交易日必须逐项披露。
+            acceptable = True
+        elif delta == 1 and target_d.weekday() != 0:
+            # 周二至周五盘前：前一日晚间美股收盘。
+            acceptable = True
+
+    if not acceptable and not verified_snapshot:
+        warnings.append(f"外盘缓存采集时间为 {actual_date or '未知'}，与目标日 {target_day} 不匹配或过旧，全部标暂缺")
         data = {"indices": [], "commodities": {}, "us_summary": {}}
+    elif not acceptable and verified_snapshot:
+        warnings.append("外盘顶层采集时间较旧，但本快照已逐项核验 session_date 与公开来源，按各市场最近收盘日保留")
     indices = []
     for item in data.get("indices", []) or []:
         if not isinstance(item, dict):
@@ -383,9 +442,13 @@ def missing_market_items(market: dict[str, Any], global_data: dict[str, Any]) ->
     if not market.get("sectors_cold"):
         missing.append("弱势板块")
     globals_names = {row.get("name") for row in global_data.get("indices", [])}
+    missing_reasons = global_data.get("missing_reasons") if isinstance(global_data.get("missing_reasons"), dict) else {}
     for name in ["道琼斯", "纳斯达克", "标普500", "恒生指数", "富时100", "德国DAX", "法国CAC40", "日经225", "韩国KOSPI"]:
         if name not in globals_names and not any(name in str(n) for n in globals_names):
-            missing.append(f"全球指数 {name}")
+            item = f"全球指数 {name}"
+            if missing_reasons.get(name):
+                item += f"（{missing_reasons[name]}）"
+            missing.append(item)
     commodity_names = []
     commodities = global_data.get("commodities", [])
     if isinstance(commodities, dict):
@@ -395,5 +458,8 @@ def missing_market_items(market: dict[str, Any], global_data: dict[str, Any]) ->
             commodity_names.append(str(row.get("name", "")))
     for name in ["WTI原油", "布伦特原油", "COMEX黄金", "LME铜"]:
         if not any(name in item for item in commodity_names):
-            missing.append(f"商品 {name}")
+            item = f"商品 {name}"
+            if missing_reasons.get(name):
+                item += f"（{missing_reasons[name]}）"
+            missing.append(item)
     return missing

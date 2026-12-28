@@ -29,6 +29,7 @@ PROJECT_DIR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_DIR / "v3"))
 
 from generators.daily_pro import DailyReportProGenerator  # noqa: E402
+from v4.empty_account import is_empty_account  # noqa: E402
 
 
 def esc(value: Any) -> str:
@@ -56,6 +57,17 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
         data_dir: str,
     ):
         self.target_dt = target_dt
+        # 自2026-12-28起，题材结论必须来自独立复核；没有合格新复核时宁可留空，
+        # 也不能回退到 topics.json 的旧 S/A/B 名单。
+        self.independent_topics = target_dt >= datetime(2026, 12, 28)
+        self.topic_review_note = ""
+        self.topic_review_post_cutoff = False
+        self.account_empty = is_empty_account(target_dt.strftime("%Y-%m-%d"))
+        if self.account_empty:
+            # 显式空仓优先于任何历史组合扫描结果，防止旧持仓从其他入口回流。
+            portfolio = []
+            portfolio_date = portfolio_date or "2026-12-28"
+        self.topic_review = self._load_topic_review()
         self.integrity_market = market
         self.integrity_market_meta = market_meta
         self.integrity_portfolio_date = portfolio_date
@@ -68,17 +80,88 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
         super().__init__(
             date_str=target_dt.strftime("%Y-%m-%d"),
             weekday=weekday,
-            subtitle=f"{target_dt:%Y-%m-%d} {weekday} · 盘前数据核验修正版",
+            subtitle=(
+                f"{target_dt:%Y-%m-%d} {weekday} · 09:15盘前信息＋09:30开盘验证修订版"
+                if self.topic_review_post_cutoff else
+                f"{target_dt:%Y-%m-%d} {weekday} · 盘前数据核验修正版"
+            ),
             data_dir=data_dir,
         )
         # 父类 _load_data 完成后，立即用核验快照替换不可信数据。
-        self.market_data = market
+        # 父类 add_market_overview 直接读 self.market_data["turnover"] 等扁平键，
+        # 而 select_market_snapshot 返回 {"market_data": {...}} 嵌套结构；
+        # 合并两层使两种访问方式都可用，同时保留 verified_sector_narrative 等顶层字段。
+        _flat_md = market.get("market_data", {}) if isinstance(market.get("market_data"), dict) else {}
+        self.market_data = {**market, **_flat_md}
         self.hot_sectors = market.get("sectors_hot", [])
         self.cold_sectors = market.get("sectors_cold", [])
         self.portfolio = {"stocks": portfolio, "portfolio": {"data_date": portfolio_date}}
+        if self.account_empty:
+            # ProBase 会为未传持仓的页面回填4只旧持仓并注入金色高亮JS，必须显式清空。
+            self.holding_stocks = []
+            self.quick_anchors = []
         self.global_market = global_data
         self.global_data = global_data
         self.indices = self._build_indices(market.get("indices", []))
+
+    def load_data(self):
+        # ProBase.render() 在首次渲染时仍会调用 load_data()，并回填旧4只持仓；
+        # 因此必须在每次父类加载之后再次清除，不能只在 __init__ 中处理。
+        super().load_data()
+        if self.account_empty:
+            self.holding_stocks = []
+            self.quick_anchors = []
+
+    def _load_topic_review(self) -> dict[str, Any] | None:
+        path = (
+            PROJECT_DIR / "data" / "topic_reviews"
+            / f"{self.target_dt:%Y-%m-%d}_premarket.json"
+        )
+        if not path.exists():
+            self.topic_review_note = "尚无通过时点校验的统一题材复核文件"
+            return None
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            self.topic_review_note = "题材复核文件无法读取，已弃用"
+            return None
+        if not isinstance(payload, dict):
+            self.topic_review_note = "题材复核结构无效，已弃用"
+            return None
+
+        raw_as_of = payload.get("as_of") or payload.get("generated_at")
+        parsed_as_of = None
+        try:
+            parsed_as_of = datetime.fromisoformat(str(raw_as_of).replace("Z", "+00:00"))
+            if parsed_as_of.tzinfo is not None:
+                parsed_as_of = parsed_as_of.astimezone().replace(tzinfo=None)
+        except (TypeError, ValueError):
+            parsed_as_of = None
+        if parsed_as_of is None:
+            self.topic_review_note = "题材复核缺少可解析的 as_of，无法排除未来信息，已整篇弃用"
+            return None
+
+        regular_cutoff = self.target_dt.replace(hour=9, minute=15, second=0, microsecond=0)
+        self.topic_review_post_cutoff = parsed_as_of > regular_cutoff
+        # 当天事后修订可使用截至当前时刻的复核；08:00自动运行时，09:25/09:30
+        # 文件尚未到可用时点，会被拒绝。历史重建固定只接受09:15前信息。
+        if self.target_dt.date() == datetime.now().date():
+            cutoff = datetime.now()
+            cutoff_label = f"实际生成时刻 {cutoff:%Y-%m-%d %H:%M:%S}"
+        else:
+            cutoff = regular_cutoff
+            cutoff_label = f"历史盘前截止 {cutoff:%Y-%m-%d %H:%M:%S}"
+        if parsed_as_of > cutoff:
+            self.topic_review_note = (
+                f"复核时点 {parsed_as_of:%Y-%m-%d %H:%M:%S} 晚于{cutoff_label}，"
+                "为避免盘前报告使用未来信息，已整篇弃用"
+            )
+            return None
+        expected_date = self.target_dt.strftime("%Y-%m-%d")
+        if payload.get("target_date") and str(payload.get("target_date")) != expected_date:
+            self.topic_review_note = "题材复核目标日期与报告不一致，已弃用"
+            return None
+        return payload
 
     @staticmethod
     def _build_indices(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -120,6 +203,15 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
         self._postprocess_sections()
         return self
 
+    def render(self) -> str:
+        html_text = super().render()
+        # 父类页面与报告组件各输出一个 progressBar，保留顶部实际生效的一个。
+        html_text, _ = re.subn(
+            r'<div id="progressBar"></div>(?=\s*<div class="action-buttons">)',
+            '', html_text, count=1,
+        )
+        return html_text
+
     def _replace_section(self, title: str, transform) -> None:
         for section in self._sections:
             if section["title"] == title:
@@ -155,13 +247,21 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
             return "text-red-400" if value >= 0 else "text-green-400"
 
         parts = []
+        if self.topic_review_post_cutoff:
+            parts.append(self._info_box(
+                "双时点修订：新闻与常规盘前信息截至09:15；题材复核额外包含09:25集合竞价和09:30开盘事实，"
+                "仅用于事后开盘验证，不属于08:00自动盘前任务当时已知内容。两个时点分开理解，竞价与开盘初表现不得外推全天。",
+                tone="yellow",
+            ))
         if indices:
             cards = []
             for item in indices:
                 price = finite_number(item.get("price"), positive=True)
                 price_text = f"{price:,.2f}" if price is not None else "暂缺"
+                session_date = str(item.get("session_date") or "")
+                session_label = f' · {esc(session_date[5:])}收盘' if len(session_date) >= 10 else ""
                 cards.append(f'''<div class="bg-white/5 border border-white/10 rounded-lg p-3 text-center">
-                  <div class="text-xs text-white/60 mb-1">{esc(item.get("name", "未知"))}</div>
+                  <div class="text-xs text-white/60 mb-1">{esc(item.get("name", "未知"))}{session_label}</div>
                   <div class="text-base font-bold {color(item)}">{pct_text(item)}</div>
                   <div class="text-xs text-white/40 mt-1">{price_text}</div></div>''')
             parts.append('<div class="grid grid-cols-2 md:grid-cols-4 gap-3">' + "".join(cards) + "</div>")
@@ -171,8 +271,14 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
         if commodities:
             rows = []
             for item in commodities:
+                session_date = str(item.get("session_date") or "")
+                session_label = f' · {session_date[5:]}收盘' if len(session_date) >= 10 else ""
+                price = finite_number(item.get("price"), positive=True)
+                unit = str(item.get("unit") or "")
+                price_text = f"{price:,.3f}" if price is not None else "暂缺"
                 rows.append(f'''<div class="flex items-center justify-between py-2 border-b border-white/5 last:border-0">
-                  <span class="text-sm text-white/70">{esc(item.get("name", "商品"))}</span>
+                  <span class="text-sm text-white/70">{esc(item.get("name", "商品"))}<span class="text-[10px] text-white/35">{esc(session_label)}</span></span>
+                  <span class="text-xs text-white/45 mr-2">{price_text} {esc(unit)}</span>
                   <span class="text-sm font-semibold {color(item)}">{pct_text(item)}</span></div>''')
             parts.append('<div class="mt-4"><div class="text-white font-semibold mb-2">🛢️ 大宗商品</div>' + "".join(rows) + "</div>")
 
@@ -181,20 +287,40 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
             for item in tech[:10]:
                 price = finite_number(item.get("price"), positive=True)
                 price_text = f"{price:,.2f}" if price is not None else "暂缺"
+                session_date = str(item.get("session_date") or "")
+                session_label = session_date[5:] if len(session_date) >= 10 else ""
                 cards.append(f'''<div class="bg-white/5 rounded-lg p-3 border border-white/5">
                   <div class="flex items-center justify-between mb-1"><span class="text-sm font-medium text-white/90">{esc(item.get("name", ""))}</span>
                   <span class="text-xs {color(item)}">{pct_text(item)}</span></div>
-                  <div class="text-xs text-white/40">{price_text}</div></div>''')
+                  <div class="text-xs text-white/40">{price_text}{f" · {esc(session_label)}收盘" if session_label else ""}</div></div>''')
             parts.append('<div class="mt-4"><div class="text-white font-semibold mb-2">💹 美股核心科技股</div><div class="grid grid-cols-2 md:grid-cols-5 gap-2">' + "".join(cards) + "</div></div>")
 
+        if data.get("session_note"):
+            parts.append(self._info_box(str(data["session_note"]), tone="yellow"))
+        sources = data.get("sources") if isinstance(data.get("sources"), list) else []
+        source_links = []
+        for source in sources:
+            if not isinstance(source, dict):
+                continue
+            url = str(source.get("url", ""))
+            if not url.startswith(("https://", "http://")):
+                continue
+            source_links.append(
+                f'<a class="text-blue-300/70 hover:text-blue-200 mr-3" href="{esc(url)}" '
+                f'target="_blank" rel="noopener noreferrer">{esc(source.get("name", "来源"))} ↗</a>'
+            )
+        if source_links:
+            parts.append('<div class="mt-3 text-[11px] leading-relaxed">' + "".join(source_links) + "</div>")
         actual_date = str(data.get("date") or data.get("update_time") or "")[:10]
         if actual_date:
-            parts.append(f'<div class="mt-3 text-[11px] text-white/35">外盘缓存日期：{esc(actual_date)}；仅展示价格与涨跌幅，不延伸未经逐条核验的事件解释。</div>')
+            parts.append(f'<div class="mt-3 text-[11px] text-white/35">缓存采集时间：{esc(actual_date)}，不是统一交易日；仅展示已核验收盘价与涨跌幅，不延伸未经逐条核验的事件解释。</div>')
         self.add_section("隔夜全球市场", "".join(parts), "🌍")
 
     def add_market_overview(self):
         super().add_market_overview()
         md = self.market_data.get("market_data", {})
+        if not isinstance(md, dict):
+            md = {}
         snapshot = self.integrity_market_meta.get("snapshot_date") or "日期未知"
         source = md.get("source") or self.integrity_market_meta.get("source") or "未获得来源"
         has_turnover = bool(md.get("turnover") or self.market_data.get("turnover"))
@@ -203,6 +329,18 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
             f'盘前口径：A股指数与个股为 {esc(snapshot)} 收盘/最近有效快照，不是目标日盘中实时行情。'
             f'{breadth_label}：{esc(source)}。'
         )
+        if finite_number(md.get("limit_up_count")) is None or finite_number(md.get("limit_down_count")) is None:
+            note += " 涨跌停家数因ST、北交所、盘中触及与收盘封单等口径差异暂缺，不显示为0。"
+        if finite_number(md.get("gain_over_9_count")) is not None:
+            note += (
+                f' 另：{esc(md.get("gain_over_9_count"))}只涨幅9%以上、'
+                f'{esc(md.get("drop_over_9_count"))}只跌幅9%以上（{esc(md.get("price_move_scope", "原始统计口径"))}），'
+                "不是涨停/跌停家数。"
+            )
+        if md.get("index_note"):
+            note += f' 指数口径差异：{esc(md["index_note"])}'
+        if md.get("turnover_scope_note"):
+            note += f' 成交额口径：{esc(md["turnover_scope_note"])}'
         sentiment = self.market_data.get("sentiment")
         if not sentiment:
             note += " 未获得可核验情绪模型数据，情绪温度标为暂缺。"
@@ -215,6 +353,13 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
                 r'(</div>\s*<div class="text-xs text-white/50 mt-1">成交额)',
                 r"\1暂缺\2", content, count=1,
             )
+            if finite_number(md.get("limit_up_count")) is None or finite_number(md.get("limit_down_count")) is None:
+                content, limit_n = re.subn(
+                    r'(<div class="text-lg font-bold text-yellow-400">)[^<]*'
+                    r'(</div>\s*<div class="text-xs text-white/50 mt-1">涨停/跌停)',
+                    r'\1—\2（口径不一）', content, count=1,
+                )
+                print(f"    [integrity] 涨跌停缺失值改暂缺：{limit_n} 项")
             if not sentiment:
                 pattern = re.compile(
                     r'(<div class="text-3xl font-black [^"]*leading-none">\s*)'
@@ -248,11 +393,27 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
                 rows = []
                 for news in items:
                     summary = news.get("summary", "")
+                    link_label = "原文/直播条目" if news.get("has_original_link") else "直播首页（无独立原文）"
+                    link_title = "打开原文或对应直播条目" if news.get("has_original_link") else "该快讯未提供独立原文深链，链接指向新浪7x24直播首页"
                     if len(summary) > 240:
-                        summary = summary[:237] + "…（完整原文见链接）"
+                        tail = "完整内容见链接" if news.get("has_original_link") else "完整内容见直播首页"
+                        summary = summary[:237] + f"…（{tail}）"
                     summary_html = (
                         f'<div class="text-xs text-white/55 leading-relaxed mt-1">{esc(summary)}</div>'
                         if summary and summary != news.get("title") else ""
+                    )
+                    editorial_note = str(news.get("editorial_note") or "")
+                    context_url = str(news.get("context_url") or "")
+                    context_source = str(news.get("context_source") or "补充来源")
+                    context_link = (
+                        f' <a href="{esc(context_url)}" target="_blank" rel="noopener noreferrer" '
+                        f'class="text-blue-300/75 hover:text-blue-200">{esc(context_source)} ↗</a>'
+                        if context_url.startswith(("https://", "http://")) else ""
+                    )
+                    editorial_html = (
+                        f'<div class="mt-1.5 rounded-lg bg-blue-500/[0.06] border border-blue-400/10 '
+                        f'px-2.5 py-1.5 text-[11px] text-blue-100/65">口径/反证：{esc(editorial_note)}{context_link}</div>'
+                        if editorial_note else ""
                     )
                     rows.append(f'''
                     <div class="py-3 border-b border-white/10 last:border-0">
@@ -262,9 +423,10 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
                         </a>
                       </div>
                       {summary_html}
+                      {editorial_html}
                       <div class="text-[11px] text-white/40 mt-1.5">
                         来源：{esc(news['source'])} · 发布时间：{esc(news['published_at'])} ·
-                        <a href="{esc(news['url'])}" target="_blank" rel="noopener noreferrer" class="text-blue-300/70 hover:text-blue-300">查看原文/直播条目</a>
+                        <a href="{esc(news['url'])}" target="_blank" rel="noopener noreferrer" title="{esc(link_title)}" class="text-blue-300/70 hover:text-blue-300">{link_label}</a>
                       </div>
                     </div>''')
                 body = "".join(rows)
@@ -286,7 +448,7 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
         </style>
         <div class="text-xs text-white/45 mb-3">
           采集窗口：{esc(self.news_meta.get('window_start'))} 至 {esc(self.news_meta.get('window_end'))}；
-          共保留 {len(self.news_selected)} 条。每条均显示来源与原始发布时间，标题/摘要仅做原文清洗与截断。
+          共保留 {len(self.news_selected)} 条。每条均显示来源与原始发布时间；无独立原文深链的条目只链接直播首页并明确标注，不伪装成原文。
         </div>
         <div class="integrity-news-tabs">{''.join(tabs)}</div>
         {''.join(panels)}
@@ -302,6 +464,29 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
         </script>
         '''
         self.add_section("重要新闻汇总", content, "📰")
+
+    def add_sector_analysis(self):
+        narrative = self.market_data.get("verified_sector_narrative")
+        if isinstance(narrative, dict) and narrative.get("facts"):
+            facts = "".join(f"<li>{esc(x)}</li>" for x in narrative["facts"])
+            url = str(narrative.get("url", ""))
+            source_html = (
+                f'<a class="text-blue-300/70 hover:text-blue-200" href="{esc(url)}" '
+                'target="_blank" rel="noopener noreferrer">证券时报·数据宝原文 ↗</a>'
+                if url.startswith(("https://", "http://")) else esc(narrative.get("source", ""))
+            )
+            content = f'''
+            <div class="rounded-xl border border-white/10 bg-white/[0.045] p-5">
+              <div class="text-xs text-white/40 mb-3">{esc(self.market_data.get("data_date") or self.integrity_market_meta.get("snapshot_date") or "最近交易日")} 收盘行业与资金复核</div>
+              <ul class="list-disc pl-5 space-y-2 text-sm text-white/65 leading-relaxed">{facts}</ul>
+              <div class="mt-4 rounded-lg bg-yellow-500/[0.05] border border-yellow-500/15 p-3 text-xs text-yellow-100/60">
+                {esc(narrative.get("note", ""))}
+              </div>
+              <div class="mt-3 text-[11px] text-white/40">来源：{source_html}</div>
+            </div>'''
+            self.add_section("板块深度分析", content, "🏢")
+            return None
+        return super().add_sector_analysis()
 
     def add_today_catalysts(self):
         path = PROJECT_DIR / "data" / "premarket_news" / f"catalysts_{self.target_dt:%Y-%m-%d}.json"
@@ -323,11 +508,38 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
                 continue
             valid.append(event)
         if not valid:
-            content = self._info_box(
-                "今日重大催化剂暂缺：未获得可核验、带原始来源与发布时间的未来48小时财经日历/事件。"
-                "已移除无来源的固定利率决议等示例，不做日期猜测；请以央行、统计局、交易所及公司公告为准。",
+            calendar_news = next(
+                (item for item in self.news_selected if "重要财经信息提醒" in str(item.get("title", ""))),
+                None,
+            )
+            intro = self._info_box(
+                "官方财经日历尚未逐条核验：尚未建立可逐条回溯官方日历的完整未来48小时事件表。"
+                "以下媒体汇总只作日程线索，具体公布时间、指标口径与是否变更以央行、统计局、交易所及公司公告为准；"
+                "这不等于今日没有重大事件或催化剂。",
                 tone="yellow",
             )
+            if calendar_news:
+                event_rows = self._generate_key_events()
+                event = event_rows[0] if event_rows else {}
+                url = str(calendar_news.get("url") or "")
+                link = (
+                    f'<a class="text-blue-300/75 hover:text-blue-200" href="{esc(url)}" '
+                    f'target="_blank" rel="noopener noreferrer">查看媒体日程快讯 ↗</a>'
+                    if url.startswith(("https://", "http://")) else ""
+                )
+                content = intro + f'''
+                <div class="mt-3 rounded-xl border border-blue-400/10 bg-blue-500/[0.05] p-4">
+                  <div class="text-xs text-white/45">{esc(event.get("time", "具体时刻待官方日历核对"))}</div>
+                  <div class="mt-1 text-sm text-white/90 font-semibold">媒体日程线索（非已核验官方时间表）</div>
+                  <div class="mt-1 text-sm text-white/65 leading-relaxed">{esc(event.get("event", ""))}</div>
+                  <div class="mt-1 text-xs text-white/45 leading-relaxed">{esc(event.get("impact", ""))}</div>
+                  <div class="mt-2 text-[11px]">{link}</div>
+                </div>'''
+            else:
+                content = intro + (
+                    '<div class="mt-3 text-sm text-white/55">暂无可逐条回溯的日程条目；'
+                    '已移除无来源的固定利率决议等示例，不做日期猜测。</div>'
+                )
         else:
             rows = []
             for event in valid[:12]:
@@ -343,6 +555,9 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
         self.add_section("今日重大催化剂", content, "⚡")
 
     def add_skill_enhanced_section(self):
+        if self.topic_review:
+            # 复核卡片已说明评分缺口，不再生成“Skill未生成”的重复占位。
+            return None
         """覆盖父类：无真实维度评分数据时，不生成三维热度/SWOT/情景推演的虚构数值。
 
         所有题材的 dimension_scores 均为空字典，父类默认填充50分并据此生成
@@ -379,6 +594,18 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
         return None
 
     def add_topic_dynamics(self):
+        if self.topic_review:
+            self._add_current_topic_review()
+            return None
+        if self.independent_topics:
+            note = self.topic_review_note or "截至本次报告时点尚无合格的独立题材复核"
+            content = self._info_box(
+                note + "。本版不沿用旧 topics.json 中的 HBM、CPO、先进封装等历史 S/A/B 评分，"
+                "也不以旧持仓或关注偏好补位；待统一时点的行情、资金与催化证据齐备后再更新。",
+                tone="yellow",
+            )
+            self.add_section("核心题材动态", content, "📊")
+            return None
         super().add_topic_dynamics()
 
         def transform(content: str) -> str:
@@ -395,6 +622,87 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
             return note + content
 
         self._replace_section("核心题材动态", transform)
+
+    def add_topic_deep_dive(self):
+        if self.topic_review or self.independent_topics:
+            # 旧产业链详情仍带历史等级与持仓叙事，在新定量评级完成前不渲染为当前结论。
+            return None
+        return super().add_topic_deep_dive()
+
+    def _add_current_topic_review(self) -> None:
+        review = self.topic_review or {}
+        cards = []
+        for topic in review.get("topics", []):
+            if not isinstance(topic, dict):
+                continue
+            facts = "".join(f"<li>{esc(x)}</li>" for x in topic.get("facts", [])[:4])
+            catalysts = "".join(
+                f'<span class="inline-block rounded-full bg-blue-500/10 border border-blue-400/20 '
+                f'px-2.5 py-1 text-[11px] text-blue-100/75 mr-1.5 mb-1.5">{esc(x)}</span>'
+                for x in topic.get("catalysts", [])[:5]
+            )
+            falsifiers = "".join(f"<li>{esc(x)}</li>" for x in topic.get("falsifiers", [])[:4])
+            checks = "".join(f"<li>{esc(x)}</li>" for x in topic.get("next_checks", [])[:4])
+            links = []
+            for url in topic.get("evidence_urls", [])[:4]:
+                url = str(url)
+                if url.startswith(("https://", "http://")):
+                    links.append(
+                        f'<a class="text-blue-300/75 hover:text-blue-200 mr-3 text-[11px]" '
+                        f'href="{esc(url)}" target="_blank" rel="noopener noreferrer">证据链接 ↗</a>'
+                    )
+            cards.append(f'''
+            <article class="rounded-xl border border-white/10 bg-white/[0.045] p-4 mb-3">
+              <div class="flex flex-wrap items-start justify-between gap-2 mb-2">
+                <h3 class="text-white font-bold text-base m-0">{esc(topic.get("name", ""))}</h3>
+                <span class="text-[11px] font-semibold text-yellow-200/85 bg-yellow-500/10 border border-yellow-500/20 rounded-full px-2.5 py-1">
+                  {esc(topic.get("provisional_priority", "观察"))}
+                </span>
+              </div>
+              <ul class="list-disc pl-5 space-y-1 text-xs text-white/65 leading-relaxed mb-3">{facts}</ul>
+              <div>{catalysts}</div>
+              <div class="grid md:grid-cols-2 gap-3 mt-2">
+                <div class="rounded-lg bg-green-500/[0.04] border border-green-500/10 p-3">
+                  <div class="text-xs font-semibold text-green-200/75 mb-1.5">证伪/风险信号</div>
+                  <ul class="list-disc pl-4 space-y-1 text-[11px] text-white/55 leading-relaxed">{falsifiers}</ul>
+                </div>
+                <div class="rounded-lg bg-blue-500/[0.04] border border-blue-500/10 p-3">
+                  <div class="text-xs font-semibold text-blue-200/75 mb-1.5">下一验证点</div>
+                  <ul class="list-disc pl-4 space-y-1 text-[11px] text-white/55 leading-relaxed">{checks}</ul>
+                </div>
+              </div>
+              <div class="mt-2">{''.join(links)}</div>
+            </article>''')
+
+        open_facts = review.get("market_open", {}).get("facts", [])
+        heat_facts = review.get("heat_snapshot", {}).get("facts", [])
+        context_items = [f"开盘：{x}" for x in open_facts] + [f"热度：{x}" for x in heat_facts]
+        context = "".join(f"<li>{esc(x)}</li>" for x in context_items)
+        context_html = (
+            "<ul class='list-disc pl-5 mt-3 space-y-1 text-[11px] text-white/55 leading-relaxed'>"
+            + context + "</ul>" if context else ""
+        )
+        supplement_html = (
+            '<div class="mt-2 rounded-lg bg-yellow-500/10 border border-yellow-500/20 p-2.5 '
+            'text-[11px] text-yellow-100/70">本复核含09:15后竞价/开盘补充，属于事后修订信息，'
+            '不是08:00自动盘前任务当时已知内容；竞价与开盘表现不得外推全天。</div>'
+            if self.topic_review_post_cutoff else ""
+        )
+        content = f'''
+        <div class="rounded-xl border border-blue-400/20 bg-blue-500/[0.07] p-4 mb-4">
+          <div class="text-sm font-bold text-white mb-1.5">当前为催化与关注度复核，不是收盘定量评级</div>
+          <div class="text-xs text-white/55 leading-relaxed">
+            时点：{esc(review.get("as_of", "暂缺"))} · {esc(review.get("market_phase", ""))}<br>
+            {esc(review.get("score_note", ""))}
+          </div>
+          {context_html}
+          {supplement_html}
+          <div class="mt-2 text-[11px] text-yellow-100/55">热度排名只代表关注热度，不是涨幅、资金净流入或景气证据；开盘与竞价表现不能外推全天。</div>
+        </div>
+        {''.join(cards)}
+        <div class="text-[11px] text-white/35">旧 topics.json 中 HBM、CPO、先进封装等 S/A/B 分数已标记为历史待复核，本版不按旧持仓、关注偏好或历史名单加权。</div>
+        '''
+        self.add_section("核心题材动态", content, "📊")
 
     def _generate_scenarios(self, us_analysis):
         # 不提供可核验概率模型和真实仓位输入，一律不给固定概率或命令式仓位/买卖建议。
@@ -413,15 +721,15 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
             return [
                 {"name": "乐观观察:放量上攻", "prob": "—", "color": "red",
                  "desc": f"若高开后放量站稳，科创50领涨1%+，突破{r1}点附近压力位（观察位，非预测）",
-                 "trigger": "半日成交>5500亿，存储/半导体设备高开2%+不回落",
+                 "trigger": "以沪深两市同一时点成交额、上涨/下跌家数和强势题材扩散度确认，不预设旧科技主线，也不沿用未经验证的固定金额阈值",
                  "action": "⚠️ 以下非操作指令：若出现此情形，可观察强势方向承接力度"},
                 {"name": "中性观察:高开震荡", "prob": "—", "color": "yellow",
                  "desc": f"若高开后冲高回落，在{lo}-{hi}区间震荡（观察位，非预测）",
-                 "trigger": "半日成交4500-5500亿，板块轮动快，无持续领涨方向",
+                 "trigger": "指数与板块分化、轮动较快，成交额和市场宽度未形成同向改善；阈值以近期同口径数据校准",
                  "action": "⚠️ 以下非操作指令：若出现此情形，可观察板块轮动节奏"},
                 {"name": "悲观观察:冲高回落", "prob": "—", "color": "green",
                  "desc": f"若高开后快速回落翻绿，考验{s1}附近支撑（观察位，非预测）",
-                 "trigger": "半日成交&lt;4500亿，10:30前回落过半涨幅，强势板块炸板",
+                 "trigger": "量能收缩、市场宽度继续走弱，或开盘强势方向出现批量回落与炸板；不使用固定4500亿元阈值",
                  "action": "⚠️ 以下非操作指令：若出现此情形，注意观察回落幅度与量能变化"},
             ]
         return [
@@ -440,11 +748,22 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
         ]
 
     def _generate_key_events(self):
+        calendar_news = next(
+            (item for item in self.news_selected if "重要财经信息提醒" in str(item.get("title", ""))),
+            None,
+        )
+        if calendar_news:
+            return [{
+                "time": "2026-12-28（具体时刻待官方日历核对）",
+                "event": "媒体日程线索：日本央行意见摘要、日本工业产出与零售销售，以及美国商品贸易帐、批发库存、达拉斯联储商业活动指数等",
+                "direction": "观察",
+                "impact": "尚未逐条回到日本央行、日本经产省及美国官方日历核验；只作日程线索，不把媒体汇总当作已确认时间表。",
+            }]
         return [{
             "time": "暂缺",
-            "event": "未获得可核验的未来48小时财经日历",
+            "event": "尚未建立可逐条回溯官方日历的完整未来48小时事件表",
             "direction": "观察",
-            "impact": "不使用固定事件示例；事件日期与影响以正式公告为准。",
+            "impact": "这不等于今日没有财经事件；不使用固定事件示例，具体日期、时间与影响以官方发布为准。",
         }]
 
     def _generate_risks(self):
@@ -453,7 +772,11 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
             "color": "yellow",
             "title": "市场波动与数据缺口风险",
             "trigger": "指数/成交额/涨跌家数未全部取得可信收盘数据，或开盘后量能与承接明显弱于预期。",
-            "action": "不依据缺失数值做确定性判断；开盘后以真实量价更新，旧止损价为待复核参数，不作为自动执行依据。",
+            "action": (
+                "不依据缺失数值做确定性判断；开盘后以真实量价更新。当前空仓，不生成旧持仓止损、仓位或买卖指令。"
+                if self.account_empty else
+                "不依据缺失数值做确定性判断；开盘后以真实量价更新，旧止损价为待复核参数，不作为自动执行依据。"
+            ),
         }]
         names = {str(stock.get("name", "")) for stock in self.portfolio.get("stocks", [])}
         if "*ST建艺" in names or "ST建艺" in "".join(names):
@@ -474,7 +797,14 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
             })
         return risks
 
+    def add_holdings_tracking(self, holdings=None):
+        if self.account_empty:
+            return None
+        return super().add_holdings_tracking(holdings)
+
     def _build_holdings_strategy(self, us=None):
+        if self.account_empty:
+            return []
         strategies = super()._build_holdings_strategy(us)
         for row in strategies:
             name = str(row.get("name", ""))
@@ -504,9 +834,52 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
         return strategies
 
     def _one_line_command(self, themes, holdings):
+        if self.account_empty:
+            return "当前空仓；只按统一时点的市场宽度、量能、题材扩散与证伪条件观察，不生成账户级买卖、止损或仓位指令。"
         return "成本/仓位未与券商核对，以下为条件化风险观察而非操作指令：关注开盘承接与量能变化，破位时注意风控纪律，旧止损价待复核。"
 
+    def _add_empty_battle_plan(self):
+        review_topics = (self.topic_review or {}).get("topics", [])
+        checks = []
+        for topic in review_topics[:3]:
+            name = topic.get("name", "")
+            for item in topic.get("next_checks", [])[:2]:
+                checks.append(f"<li><span class='text-white/80'>{esc(name)}</span>：{esc(item)}</li>")
+        if not checks:
+            checks = [
+                "<li>观察主要指数与市场宽度是否同向改善，不把竞价或开盘初强势外推全天。</li>",
+                "<li>比较各题材的成交、资金、涨跌扩散、涨停溢价与连续性，使用同一时点和同一口径。</li>",
+                "<li>保留证伪条件，不沿用旧 S 级名单，也不因历史关注方向额外加权。</li>",
+            ]
+        content = f'''
+        <div class="rounded-xl border border-white/10 bg-white/[0.045] p-5">
+          <div class="grid md:grid-cols-3 gap-3 mb-4">
+            <div class="rounded-lg bg-blue-500/[0.07] border border-blue-400/15 p-3 text-center">
+              <div class="text-xs text-white/45 mb-1">账户状态</div>
+              <div class="text-xl font-black text-blue-200">空仓</div>
+              <div class="text-[10px] text-white/35">2026-12-28 起生效</div>
+            </div>
+            <div class="rounded-lg bg-white/[0.04] border border-white/10 p-3 text-center">
+              <div class="text-xs text-white/45 mb-1">现金 / 总资产</div>
+              <div class="text-xl font-black text-white/55">待对账</div>
+              <div class="text-[10px] text-white/35">未由成交记录推导</div>
+            </div>
+            <div class="rounded-lg bg-white/[0.04] border border-white/10 p-3 text-center">
+              <div class="text-xs text-white/45 mb-1">持仓诊断 / 止损</div>
+              <div class="text-xl font-black text-white/55">不适用</div>
+              <div class="text-[10px] text-white/35">无未平仓证券</div>
+            </div>
+          </div>
+          <div class="text-sm font-semibold text-white/90 mb-2">今日只看市场验证，不生成账户操作指令</div>
+          <ul class="list-disc pl-5 space-y-1.5 text-xs text-white/60 leading-relaxed">{''.join(checks)}</ul>
+          <div class="mt-4 text-[11px] text-white/35">实际卖出价格、数量、费用、已实现盈亏与现金余额未知；如需账户收益分析，须先与券商成交记录对账。</div>
+        </div>'''
+        self.add_section("空仓状态与今日观察", content, "🧭")
+
     def add_battle_plan(self):
+        if self.account_empty:
+            self._add_empty_battle_plan()
+            return None
         super().add_battle_plan()
 
         def transform(content: str) -> str:
@@ -592,19 +965,45 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
         gaps = list(dict.fromkeys(self.integrity_gaps))
         gap_html = "".join(f"<li>{esc(item)}</li>" for item in gaps) or "<li>核心行情与新闻字段均通过完整性检查。</li>"
         news_errors = self.news_meta.get("errors", [])
+        empty_note = (
+            "当前为显式空仓状态：不展示旧持仓盈亏、健康分、止损、个性化仓位或买卖指令；现金、总资产与已实现盈亏待券商对账。"
+            if self.account_empty else
+            f"持仓快照日期：{esc(self.integrity_portfolio_date or '暂缺')}；过期或非结构化操作建议不渲染。"
+        )
         error_note = (
             f'<div class="mt-3 text-xs text-yellow-200/60">新闻采集告警：{esc("；".join(news_errors[:3]))}；'
             "已保留可用归档或标暂缺，未补造内容。</div>" if news_errors else ""
         )
+        md = self.market_data.get("market_data", {})
+        if not isinstance(md, dict):
+            md = {}
+        gain9 = finite_number(md.get("gain_over_9_count"))
+        drop9 = finite_number(md.get("drop_over_9_count"))
+        if gain9 is not None and drop9 is not None:
+            snapshot = str(self.integrity_market_meta.get("snapshot_date") or "")
+            try:
+                day_label = f"{int(snapshot[5:7])}月{int(snapshot[8:10])}日" if len(snapshot) >= 10 else "最近交易日"
+            except ValueError:
+                day_label = "最近交易日"
+            price_move_note = (
+                f"{day_label}{gain9:g}只涨幅9%以上、{drop9:g}只跌幅9%以上是价格变动统计口径，"
+                "不是涨停/跌停家数；涨跌停因ST、北交所、封单等口径差异不强行合并为单一数值。"
+            )
+        else:
+            price_move_note = (
+                "涨幅/跌幅9%以上属于价格变动统计口径，不是涨停/跌停家数；"
+                "缺少经核验数值时显示暂缺，不以0代替。"
+            )
         content = f'''
         <div class="text-sm text-white/65 leading-relaxed">
           <div class="text-white font-semibold mb-2">数据口径</div>
           <ul class="list-disc pl-5 space-y-1 text-xs">
             <li>A股盘前行情优先使用目标日前最近的可信收盘快照；0.00、固定成交额/涨跌家数等旧占位已剔除。</li>
             <li>重要新闻仅来自新浪财经7×24原文/直播条目，保留发布时间与链接；无合格条目时分类显示暂缺。</li>
-            <li>未获得可核验日历的“未来48小时事件/今日催化剂”标暂缺；韭研模拟热度榜已移除。</li>
-            <li>题材评分、情景推演、支撑压力与仓位字样属于规则模型参考，不是实时新闻、确定预测或真实账户仓位。</li>
-            <li>持仓快照日期：{esc(self.integrity_portfolio_date or "暂缺")}；过期或非结构化操作建议不渲染。</li>
+            <li>未来48小时事件只有在可逐条回溯官方日历时才列为已核验；媒体日程仅作线索，缺失不等于当日没有事件。韭研模拟热度榜已移除。</li>
+            <li>题材评分、情景推演与支撑压力属于规则模型参考，不是实时新闻、确定预测或真实账户仓位；当前有复核文件时不展示旧 S/A/B 分数。</li>
+            <li>{empty_note}</li>
+            <li>{esc(price_move_note)}</li>
           </ul>
           <div class="text-white font-semibold mt-4 mb-2">仍缺失/未验证的数据项</div>
           <ul class="list-disc pl-5 space-y-1 text-xs text-yellow-100/65">{gap_html}</ul>
@@ -719,7 +1118,7 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
         if missing_global:
             note = (
                 '<div class="mt-4 rounded-lg border border-yellow-500/20 bg-yellow-500/5 p-3 '
-                'text-xs text-yellow-100/65">以下项目未取得目标日有效数值，未以0或旧值补齐：'
+                'text-xs text-yellow-100/65">以下为未取得有效数值、采集失败或尚未覆盖的项目；未以0或旧值补齐：'
                 + esc("、".join(missing_global)) + "</div>"
             )
             self._replace_section("隔夜全球市场", lambda content: content + note)
@@ -743,7 +1142,10 @@ def build_generator(
             global_raw = {}
     global_data, global_warnings = clean_global_market(global_raw, target_date)
 
-    holding_names = [str(stock.get("name", "")) for stock in portfolio] or list(EXPECTED_HOLDINGS)
+    holding_names = [str(stock.get("name", "")) for stock in portfolio]
+    if is_empty_account(target_date):
+        # 空仓后连新闻分类也不再按旧7只名称加权检索。
+        holding_names = []
     # 历史重生成不抓“当前最新新闻”，防止把目标日之后的信息写入旧报告。
     allow_network = target_date == datetime.now().strftime("%Y-%m-%d")
     news_grouped, news_selected, news_meta = collect_news(
@@ -774,16 +1176,22 @@ def build_generator(
     generator.integrity_gaps.extend(portfolio_warnings)
     if news_meta.get("errors"):
         generator.integrity_gaps.append("部分新闻分页采集失败，已使用可用页与归档，未补造")
+    _empty = is_empty_account(target_date)
     audit = {
         "target_date": target_date,
         "market": market_meta,
         "indices": market.get("indices", []),
         "market_data": market.get("market_data", {}),
         "portfolio_date": portfolio_date,
-        "portfolio_count": len(portfolio),
+        "portfolio_count": 0 if _empty else len(portfolio),
+        "account_empty": _empty,
         "news": news_meta,
         "news_items": news_selected,
         "missing": list(dict.fromkeys(generator.integrity_gaps)),
         "global_indices": len(global_data.get("indices", [])),
+        "topic_review_as_of": (generator.topic_review or {}).get("as_of"),
+        "topic_review_accepted": bool(generator.topic_review),
+        "topic_review_note": generator.topic_review_note,
+        "topic_review_post_cutoff": generator.topic_review_post_cutoff,
     }
     return generator, audit

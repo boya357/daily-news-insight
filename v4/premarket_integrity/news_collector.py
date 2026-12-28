@@ -80,6 +80,46 @@ SUBSTANCE_RE = re.compile(
     r"产能|投产|涨价|降价|关税|利率|CPI|PPI|PMI|社融|会议|协议|批准|获批"
 )
 
+# 对全市场有新增信息或能纠正题材叙事的条目加权；热度本身不构成评级。
+PRIORITY_RULES = [
+    (r"HBM4E|芯片管制法案|银企直连|融资余额较上日减少|重要财经信息提醒|AI大厂CDS|美股期货小幅走低", 18),
+    (r"证监会.*交流|工信部.*工业经济|中证协.*平准基金|SK海力士|网络安全|跨境支付", 8),
+]
+
+# 只补“主体、时点、口径和反证”，不改写原标题、不生成新事实。
+EDITORIAL_RULES = [
+    (r"HBM4E", "这是SK海力士的韩国厂商量产进展，不能直接推导为A股公司订单或收入；需继续验证客户认证、出货与产业链份额。", "https://news.skhynix.com/en/mass-production-hbm4e/", "SK海力士官方公告"),
+    (r"特朗普.*芯片管制法案", "严格按原始表态理解：特朗普称不会签署，但允许法案继续推进；不能写成法案已被否决、管制已取消或新限制已生效。", "", ""),
+    (r"ERP、财务软件与银行直连|银企服务器立即断电", "每日经济新闻核实部分机构确受攻击；‘50多家’等范围、损失金额及AI参与程度仍应以监管通报或完整技术报告为准，不能扩大为整个银行体系被攻破。", "https://finance.eastmoney.com/a/202612273965269384.html", "每日经济新闻转载页"),
+    (r"两市融资余额.*减少", "融资余额下降是杠杆资金口径，不等同于主力资金净流出。新浪快讯写减少199.62亿元；上证报09:24按沪深交易所分项报道为199.61亿元（110.77+88.84），该复核晚于09:15，属事后核验。", "http://www.cnstock.com/commonDetail/848258", "上海证券报（09:24事后复核）"),
+    (r"AI大厂CDS", "这是媒体所述信用风险线索，不应夸大为信用危机；需核对CDS期限、报价来源、基准与各厂商债务结构。", "", ""),
+    (r"周一重要财经信息提醒", "这是媒体汇总的当日日程线索，不等于已逐条回到官方日历核验；具体公布时间、指标口径与是否变更以官方为准。", "", ""),
+    (r"小摩：|43.86GW", "43.86GW是主要前沿AI实验室已公开宣布的计划部署容量口径，不是已交付、已运营或已确认收入；预测份额与订单口径不得混用。", "", ""),
+    (r"中证协建议.*平准基金", "定性校正：这是中证协内部刊物研究文章的建议，不是监管政策、协会行政决定或平准基金已经入市；文中历史规模也不是当前新增资金。", "", ""),
+    (r"工业和信息化部.*明年|工信部.*明年", "这是2027年工作部署，不是实施细则、订单、涨价决定或已完成产能出清；具体执行仍待后续文件。", "https://www.miit.gov.cn/xwfb/bldhd/art/2026/art_1743ee71b5ad410f94f4322bb7f7f4eb.html", "工信部官方会议稿"),
+    (r"A股市场蓄势筑底|跨年行情仍值得期待", "这是机构策略观点，不是市场事实或收益承诺。原文所谓ETF资金持续流入需以份额、申赎或净流入数据核验；ETF成交额本身不等于资金净流入。", "", ""),
+    (r"中信建投：海外科技扰动|银河证券：港股建议", "这是券商配置观点，不代表已发生的资金流向、订单或确定性催化；其中的关注方向不进入题材加分。", "", ""),
+    (r"美股期货小幅走低", "这是12月28日07:10前后的美股期货盘前报价，不是12月24日美股现货收盘，也不能用来推断A股全天方向。", "", ""),
+    (r"布伦特原油期货下跌", "这是12月28日早晨电子盘快讯，与12月24日结算价90.80美元/桶属于不同交易时点和可能不同合约，不能直接比较为同一交易日涨跌。", "", ""),
+    (r"本周主力资金加码网络安全", "证券时报·数据宝统计区间为12月21日至25日，属于周度主力资金口径，不是12月28日单日净流入，也不等于全部网络安全成分股均获流入。", "https://stcn.com/article/detail/4396731.html", "证券时报·数据宝"),
+    (r"A股收评：创业板指", "收评中的‘全市场超4700只个股下跌’是12月25日历史复盘；本报告统一采用已核验的734只上涨、4786只下跌、62只平盘及沪深成交12265亿元，全市场成交额与沪深口径不混用。", "", ""),
+    (r"证监会就资本市场改革发展稳定", "这是多部门交流资本市场改革发展稳定工作的政策动向，不能简化为平准基金、降准降息或新增资金已经落地。", "", ""),
+    (r"韩国央行", "‘可能暂停加息’是报道分析，不是韩国央行承诺；删除继续加息措辞也不等于紧缩周期已经结束。", "", ""),
+    (r"日本工厂产出", "经产省核心数据为2026年11月季调指数环比+0.2%；‘飞机零部件和芯片制造设备支撑’等归因若来自媒体，不应写成经产省官方行业贡献结论。", "https://www.meti.go.jp/english/statistics/tyo/iip/index.html", "日本经产省IIP"),
+    (r"ST合力泰", "这是首次收盘低于1元的风险提示；连续20个交易日低于1元才触发相应交易类退市指标，不代表已经退市。", "", ""),
+    (r"\*ST发展", "这是终止上市风险提示，不代表已经退市；需以交易所后续决定和公司公告为准。", "", ""),
+    (r"甘肃能化", "收购仍需深交所审核及证监会注册，且涉及关联交易，不是已经完成收购或并表。", "", ""),
+    (r"爱丽家居", "异常波动、收购增值、亏损及审批风险应同时呈现，不能只按连续涨停理解为基本面已改善。", "", ""),
+]
+
+
+def _editorial_for(title: str, summary: str) -> tuple[str, str, str]:
+    text = f"{title} {summary}"
+    for pattern, note, url, source in EDITORIAL_RULES:
+        if re.search(pattern, text):
+            return note, url, source
+    return "", "", ""
+
 
 def _clean_text(value: str) -> str:
     text = html.unescape(re.sub(r"<[^>]+>", "", value or ""))
@@ -214,6 +254,22 @@ def select_news(
         if title in BANNED_NEWS:
             stats["filtered"] += 1
             continue
+        # ETF 营销稿与泛年度回顾不是新增市场催化；原始快讯仍保留在归档中。
+        low_value_patterns = (
+            r"ETF.*(?:获资金连续加仓|配置窗口)|(?:获资金连续加仓|配置窗口).*ETF",
+            r"ETF两市成交额报",  # 成交额不能证明净申购或资金流入，不单列成资金证据。
+            r"金融监管总局发布.*行政复议办法",  # 2027-02-01施行，短期市场相关性低且只有直播首页链接。
+            r"2026年A股结构性特征凸显|红利赛道成最大赢家",  # 年度回顾，不是新增隔夜催化。
+            r"国际油价暗盘",  # 暗盘合约、场所与流动性不明，不作为盘前基准价。
+            r"沪深两市涨停分析",  # 与已核验市场宽度及多口径涨跌停数据重复，避免混算。
+            r"机构预计美国未来通胀有所缓和",  # 原文有缺失指标的残句，预测主体与政策路径混杂。
+            r"壮大的金融服务。切实推进",  # 央行快讯存在重复残句，不进入核心新闻。
+        )
+        if any(re.search(pattern, title) for pattern in low_value_patterns) or (
+            "壮大的金融服务。切实推进" in summary
+        ):
+            stats["filtered"] += 1
+            continue
         dedupe = _dedupe_key(title)
         if not dedupe or dedupe in seen:
             stats["duplicate"] += 1
@@ -224,19 +280,40 @@ def select_news(
         if not category:
             stats["filtered"] += 1
             continue
+        for pattern, bonus in PRIORITY_RULES:
+            if re.search(pattern, text):
+                relevance += bonus
+        if re.match(r"^(?:中信|华泰|招商|银河|小摩|机构)", title) or "券商：" in title:
+            # 券商策略是观点而非新增事实，避免长期占满分类配额。
+            relevance -= 5
         if PRICE_ONLY_RE.search(text) and not SUBSTANCE_RE.search(text) and not holding_hit:
             stats["filtered"] += 1
             continue
         if relevance < 3 and not holding_hit:
             stats["filtered"] += 1
             continue
-        url = str(item.get("docurl") or "").strip()
+        if category == "公司" and re.search(
+            r"限售股将上市流通|拟[\d.]+万元受让.*股权", title
+        ) and not re.search(r"终止上市|退市风险|异常波动|立案|处罚|重大合同|重组", title):
+            # 普通解禁、小额股权受让对全市场缺乏增量信息；风险类公司事件仍保留。
+            stats["filtered"] += 1
+            continue
+        article_url = str(item.get("docurl") or "").strip()
+        url = article_url
         if url:
             parsed = urlparse(url)
             if parsed.scheme not in ("http", "https") or not parsed.netloc:
                 url = ""
         if not url:
             url = FEED_PAGE
+        editorial_note, context_url, context_source = _editorial_for(title, summary)
+        event_key = dedupe
+        if "HBM4E" in text:
+            event_key = "event:sk_hynix_hbm4e"
+        elif re.search(r"银企直连|ERP、财务软件", text):
+            event_key = "event:bank_direct_attack"
+        elif "融资余额" in title and "减少" in title:
+            event_key = "event:margin_balance_decline"
         seen.add(dedupe)
         candidates.append({
             "id": str(item.get("id", "")),
@@ -245,10 +322,15 @@ def select_news(
             "source": "新浪财经7x24",
             "published_at": created.strftime("%Y-%m-%d %H:%M:%S"),
             "url": url,
+            "has_original_link": bool(article_url),
             "category": category,
             "tags": tags,
             "holding_hit": holding_hit,
             "score": relevance,
+            "editorial_note": editorial_note,
+            "context_url": context_url,
+            "context_source": context_source,
+            "event_key": event_key,
         })
 
     candidates.sort(key=lambda n: (
@@ -256,6 +338,16 @@ def select_news(
         n["score"],
         n["published_at"],
     ), reverse=True)
+    # 同一事件的快讯标题可能不同；排序后保留信息优先级最高的一条，避免重复占位。
+    unique_candidates = []
+    event_seen: set[str] = set()
+    for item in candidates:
+        if item["event_key"] in event_seen:
+            stats["duplicate"] += 1
+            continue
+        event_seen.add(item["event_key"])
+        unique_candidates.append(item)
+    candidates = unique_candidates
 
     category_order = ["政策", "宏观", "市场", "行业", "公司", "科技", "金融", "周期"]
     grouped: dict[str, list[dict[str, Any]]] = {name: [] for name in category_order}
@@ -277,6 +369,15 @@ def select_news(
     selected = [item for name in category_order for item in grouped[name]]
     stats["selected"] = len(selected)
     return grouped, selected, stats
+
+
+def resolve_news_end(target_dt: datetime, now: datetime | None = None) -> datetime:
+    """盘前报告常规截止09:15；当天提前运行时按实际时刻截断，禁止未来新闻穿越。"""
+    scheduled_end = target_dt.replace(hour=9, minute=15, second=0, microsecond=0)
+    current = (now or datetime.now()).replace(microsecond=0)
+    if target_dt.date() == current.date():
+        return min(scheduled_end, current)
+    return scheduled_end
 
 
 def collect_news(
@@ -332,7 +433,7 @@ def collect_news(
     except (TypeError, ValueError):
         days = 3 if target_dt.weekday() == 0 else 1
         start = (target_dt - timedelta(days=days)).replace(hour=15, minute=0, second=0)
-    end = target_dt.replace(hour=9, minute=15, second=0)
+    end = resolve_news_end(target_dt)
 
     grouped, selected, stats = select_news(
         raw_items, start=start, end=end, holding_names=holding_names
@@ -342,6 +443,7 @@ def collect_news(
         "archive": str(archive_path.relative_to(project_dir)),
         "window_start": start.strftime("%Y-%m-%d %H:%M:%S"),
         "window_end": end.strftime("%Y-%m-%d %H:%M:%S"),
+        "cutoff_guard": "same_day_actual_time_capped_at_09:15" if target_dt.date() == datetime.now().date() else "historical_target_fixed_09:15",
         "fetched_pages": fetched_pages,
         "network_allowed": allow_network,
         "errors": errors,

@@ -21,7 +21,12 @@ def update_portfolio():
     path = os.path.join(DATA_DIR, 'portfolio.json')
     with open(path, 'r', encoding='utf-8') as f:
         data = json.load(f)
-    
+
+    portfolio_payload = data.get('portfolio', {}) if isinstance(data.get('portfolio'), dict) else {}
+    if data.get('is_empty') is True or data.get('status') == 'empty' or portfolio_payload.get('is_empty') is True:
+        print("   ⏭️  当前为显式空仓，跳过旧组合健康分、止损和盈亏更新；未知账户值不补算")
+        return True
+
     current_time = data.get('update_time', '')
     portfolio_time = data.get('portfolio', {}).get('update_time', '')
     has_today = '2026年07月20日' in current_time or '2026年07月20日' in portfolio_time
@@ -52,7 +57,13 @@ def update_topics():
     path = os.path.join(DATA_DIR, 'topics.json')
     with open(path, 'r', encoding='utf-8') as f:
         data = json.load(f)
-    
+
+    # 2026-07-20 的硬编码评级只允许用于当日历史数据，禁止覆盖后续复核结果。
+    last_update = str(data.get('update_time') or data.get('system_info', {}).get('last_update') or '')
+    if last_update != '2026-07-20':
+        print(f"   ⏭️  跳过2026-07-20硬编码选题覆盖；当前题材日期={last_update or '未知'}，须按统一行情与真实催化复核")
+        return True
+
     data['system_info']['last_update'] = '2026-07-20'
     data['system_info']['total_topics'] = 10
     data['system_info']['s_level_count'] = 1
@@ -220,6 +231,9 @@ def update_topics():
 
 def update_predictions():
     print("🔮 更新预判验证闭环数据...")
+    if datetime.now().strftime('%Y-%m-%d') != '2026-07-20':
+        print("   ⏭️  跳过2026-07-20硬编码预判新增/到期清理；须按实际验证日期与可核验结果单独复核")
+        return True
     path = os.path.join(DATA_DIR, 'predictions.json')
     with open(path, 'r', encoding='utf-8') as f:
         data = json.load(f)
@@ -266,6 +280,9 @@ def update_predictions():
 
 def update_alerts():
     print("⚡ 更新智能预警系统数据...")
+    if datetime.now().strftime('%Y-%m-%d') != '2026-07-20':
+        print("   ⏭️  跳过2026-07-20硬编码预警、旧持仓止损和仓位指令；须按当前空仓状态与统一行情重新生成")
+        return True
     path = os.path.join(DATA_DIR, 'alerts.json')
     
     alerts_data = {

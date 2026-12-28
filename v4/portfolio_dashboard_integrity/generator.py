@@ -294,8 +294,50 @@ class SafePortfolioDashboardGenerator(PortfolioDashboardProGenerator):
           {sub_html}
         </div>'''
 
+    def _empty_hero(self) -> str:
+        p = self.portfolio
+        date = p.get("data_date", "")
+        compact = date.replace("-", "")
+        return f'''
+        <section class="card-glass p-6 mb-6" data-snapshot-date="{_esc(compact)}" data-account-state="empty">
+          <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start;margin-bottom:20px;">
+            <div>
+              <h1 style="font-size:28px;font-weight:900;margin:0;">持仓智能预警仪表盘 · 当前空仓</h1>
+              <p style="opacity:.72;font-size:13px;margin:7px 0 0;">2026-12-28 主人确认旧7只已全部卖出 / 历史组合仅归档，不再作为当前持仓</p>
+              <p style="opacity:.68;font-size:12px;margin:7px 0 0;">状态日期：{_esc(date)} · 确认时间 {_esc(p.get("update_time", ""))}</p>
+            </div>
+            <div style="font-size:11px;line-height:1.7;opacity:.72;max-width:420px;">
+              空仓期间停止旧持仓盈亏、健康分、止损和个性化仓位分析。<br>新的实际持仓以主人提供的成交与持仓清单为准。
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:12px;align-items:stretch;">
+            {self._metric("当前持仓", "0只", "white", "无未平仓证券")}
+            {self._metric("当前持仓市值", "¥0", "white", "不代表现金或总资产")}
+            {self._metric("可用现金", "暂缺", "#f59e0b", "需券商账户数据")}
+            {self._metric("已实现盈亏", "暂缺", "#f59e0b", "需与成交记录对账")}
+            {self._metric("当日账户收益", "暂缺", "#f59e0b", "不用旧持仓涨跌代算")}
+          </div>
+          <div style="margin-top:14px;padding:12px 14px;border:1px solid rgba(59,130,246,.28);background:rgba(59,130,246,.1);border-radius:12px;font-size:12px;line-height:1.75;color:rgba(255,255,255,.86);">
+            卖出价格、数量、费用、现金余额和已实现盈亏均未提供，本页不臆造。旧组合的股数、成本、浮盈亏和止损参数仅保留在历史备份中，不构成当前交易指令。
+          </div>
+        </section>'''
+
+    def add_stock_cards(self) -> str:
+        if self.stocks:
+            return super().add_stock_cards()
+        return '''
+        <section class="card-glass p-6 mb-6" data-empty-portfolio="true">
+          <h2 class="section-title"><span>📭</span>当前无持仓诊断</h2>
+          <p style="font-size:13px;line-height:1.8;color:rgba(255,255,255,.75);margin:0;">
+            旧7只已全部卖出，因此不再展示个股技术面、资金面、健康分、止损位、压力支撑或仓位建议。
+            市场与题材复盘继续独立进行，不因历史持仓或个人偏好调整评级。
+          </p>
+        </section>'''
+
     def add_hero_dashboard(self) -> str:
         p = self.portfolio
+        if not self.stocks:
+            return self._empty_hero()
         date = p.get("data_date", "")
         compact = date.replace("-", "")
         total_return = p["total_return"] * 100
@@ -425,6 +467,8 @@ class SafePortfolioDashboardGenerator(PortfolioDashboardProGenerator):
         </div>'''
 
     def add_stress_test(self) -> str:
+        if not self.stocks:
+            return ""
         return f'''
         <section class="card-glass p-6 mb-6">
           <h2 class="section-title"><span>🧪</span>压力测试：待统一假设</h2>
@@ -435,6 +479,8 @@ class SafePortfolioDashboardGenerator(PortfolioDashboardProGenerator):
         </section>'''
 
     def add_position_advice(self) -> str:
+        if not self.stocks:
+            return ""
         rows = []
         for s in self.stocks:
             stop = s.get("stop_loss_price")
@@ -470,6 +516,8 @@ class SafePortfolioDashboardGenerator(PortfolioDashboardProGenerator):
         </section>'''
 
     def add_risk_alert_panel(self) -> str:
+        if not self.stocks:
+            return ""
         review = [s for s in self.stocks if s.get("_stop_needs_review")]
         review_html = "".join(
             f'<div style="margin-bottom:7px;"><strong>{_esc(s["name"])}</strong>：'
@@ -494,6 +542,8 @@ class SafePortfolioDashboardGenerator(PortfolioDashboardProGenerator):
         </section>'''
 
     def add_industry_analysis(self) -> str:
+        if not self.stocks:
+            return ""
         rows = []
         for s in self.stocks:
             weight = s["market_value"] / self.portfolio["total_value"] * 100 if self.portfolio["total_value"] else 0
@@ -518,6 +568,8 @@ class SafePortfolioDashboardGenerator(PortfolioDashboardProGenerator):
         </section>'''
 
     def add_fund_flow_monitor(self) -> str:
+        if not self.stocks:
+            return ""
         rows = []
         inflow = outflow = missing = 0
         total = 0.0
