@@ -14,7 +14,12 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 os.chdir(BASE_DIR)
+sys.path.insert(0, str(BASE_DIR))
 sys.path.insert(0, str(BASE_DIR / 'v3'))
+
+# Install v4 empty-account guards BEFORE any v3 generator import
+from v4.empty_account import install_all_guards
+install_all_guards()
 
 def run(cmd, desc, timeout=180):
     print(f"\n{'='*60}\n▶ {desc}\n{'='*60}")
