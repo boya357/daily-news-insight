@@ -324,6 +324,26 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
         snapshot = self.integrity_market_meta.get("snapshot_date") or "日期未知"
         source = md.get("source") or self.integrity_market_meta.get("source") or "未获得来源"
         has_turnover = bool(md.get("turnover") or self.market_data.get("turnover"))
+        breadth_items = []
+        for key, label, color in (
+            ("up_count", "上涨", "text-red-300"),
+            ("down_count", "下跌", "text-green-300"),
+            ("flat_count", "平盘", "text-white/60"),
+        ):
+            value = md.get(key)
+            if finite_number(value) is not None:
+                breadth_items.append(
+                    f'<span class="{color}">{esc(value)}只{label}</span>'
+                )
+        breadth_html = ""
+        if breadth_items:
+            breadth_html = (
+                '<div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 '
+                'text-xs text-white/60">'
+                f'<span class="text-white/40">市场宽度（{esc(snapshot)}）</span>'
+                + "".join(breadth_items)
+                + "</div>"
+            )
         breadth_label = "成交额、涨跌家数来源" if has_turnover else "涨跌家数、涨跌停来源（成交额暂缺）"
         note = (
             f'盘前口径：A股指数与个股为 {esc(snapshot)} 收盘/最近有效快照，不是目标日盘中实时行情。'
@@ -369,7 +389,7 @@ class IntegrityPremarketGenerator(DailyReportProGenerator):
                 )
                 content, _ = pattern.subn(r"\1暂缺\2数据不足\3", content, count=1)
                 content = content.replace("width: 50%", "width: 0%", 1)
-            return content + f'<div class="mt-4 text-xs text-white/45 leading-relaxed">{note}</div>'
+            return content + breadth_html + f'<div class="mt-4 text-xs text-white/45 leading-relaxed">{note}</div>'
 
         self._replace_section("市场总览", transform)
 

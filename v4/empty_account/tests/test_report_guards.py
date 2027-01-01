@@ -87,11 +87,18 @@ class TestHistoricalSnapshot:
         stocks = snap.get("stocks", [])
         assert len(stocks) == 7
 
-    def test_snapshot_12_28_picks_12_25(self):
+    def test_snapshot_before_empty_date_picks_12_25(self):
         from v4.empty_account.report_guards import _historical_portfolio_snapshot
-        snap = _historical_portfolio_snapshot("2026-12-28")
+        snap = _historical_portfolio_snapshot("2026-12-27")
         stocks = snap.get("stocks", []) if snap else []
         assert len(stocks) == 7
+
+    def test_snapshot_on_empty_date_is_explicit_empty(self):
+        from v4.empty_account.report_guards import _historical_portfolio_snapshot
+        snap = _historical_portfolio_snapshot("2026-12-28")
+        assert snap is not None
+        assert snap.get("status") == "empty"
+        assert snap.get("stocks") == []
 
     def test_historical_position_info(self):
         from v4.empty_account.report_guards import _historical_position_info

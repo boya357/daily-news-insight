@@ -290,10 +290,8 @@ def finalize_html(html_text: str, target_date: str) -> tuple[str, str, list[str]
             "002837", "301217", "002409", "002789",
             "688535", "600584", "000636",
         }
-        for name in EXPECTED_HOLDINGS:
-            for variant in {name, name.replace("*", "")}:
-                if variant and variant in html_text:
-                    errors.append(f"最终HTML仍含旧持仓名称: {variant}")
+        # 持仓名称的章节级检查由 validate_sections() 完成（仅持仓/作战计划章节禁止）。
+        # 最终 HTML 全量只检查代码和隐藏 payload，避免误伤正常公司新闻中提及的旧股名称。
         for code in old_codes:
             if code in html_text:
                 errors.append(f"最终HTML仍含旧持仓代码: {code}")
